@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react';
+import PasswordInput from '../components/PasswordInput';
 
 type LoginPageProps = {
   mode: 'login' | 'register';
@@ -31,8 +32,8 @@ function LoginPage({ mode, error, submitting, onModeChange, onSubmit }: LoginPag
             <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={30} pattern="(?:[A-Za-z0-9_]|-)+" placeholder={isRegistering ? 'Choose a username' : 'Your username'} /></label>
             {isRegistering && <label>Email address<input name="email" type="email" autoComplete="email" required placeholder="you@example.com" /></label>}
             {isRegistering && <label>Mobile number<input name="phone" type="tel" autoComplete="tel" required pattern="^(\+977(?:-| )?)?9[78][0-9]{8}$" placeholder="+977 98XXXXXXXX" /></label>}
-            <label>Password<input name="password" type="password" autoComplete={isRegistering ? 'new-password' : 'current-password'} required minLength={8} placeholder={isRegistering ? 'At least 8 characters' : 'Your password'} /></label>
-            {isRegistering && <label>Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" required minLength={8} placeholder="Enter your password again" /></label>}
+            <label>Password<PasswordInput name="password" autoComplete={isRegistering ? 'new-password' : 'current-password'} required minLength={8} placeholder={isRegistering ? 'At least 8 characters' : 'Your password'} /></label>
+            {isRegistering && <label>Confirm password<PasswordInput name="confirmPassword" autoComplete="new-password" required minLength={8} placeholder="Enter your password again" /></label>}
             {error && <p className="login-error" role="alert">{error}</p>}
             <button type="submit" className="login-submit" disabled={submitting}>{submitting ? 'PLEASE WAIT…' : isRegistering ? 'CREATE ACCOUNT' : 'SIGN IN'}<span aria-hidden="true">→</span></button>
           </form>

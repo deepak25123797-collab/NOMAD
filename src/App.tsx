@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Heart, LogOut, Menu, Minus, Plus, Search, ShoppingBag, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, Heart, LogOut, Menu, Minus, Plus, Search, ShoppingBag, SlidersHorizontal, UserRound, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { formatNpr } from './data';
 import type { Product, ProductColorVariant, ProductGroup } from './data';
 import ProductCard from './components/ProductCard';
+import PasswordInput from './components/PasswordInput';
 import { useCart } from './store';
 import { NEPAL_DISTRICTS, NEPAL_PROVINCES } from './nepal-locations';
 import { sanityClient } from './sanity/client';
@@ -40,6 +41,7 @@ const searchSynonyms: Record<string, string[]> = {
   hoodie: ['hoodie', 'sweatshirt', 'fleece', 'top']
 };
 const accountServiceUnavailableMessage = 'Account service is unavailable. Check that the API and PostgreSQL database are configured and running. See README.md for setup steps.';
+type AccountProfile = { id: string; name: string; username: string; email: string; phone: string; role: 'ADMIN' | 'CUSTOMER' };
 
 function App() {
   const location = useLocation();
@@ -49,6 +51,10 @@ function App() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState(1);
   const [profileError, setProfileError] = useState('');
+  const [profileNotice, setProfileNotice] = useState('');
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileUpdateError, setProfileUpdateError] = useState('');
   const [profileMode, setProfileMode] = useState<'register' | 'login'>('login');
   const [authLoading, setAuthLoading] = useState(true);
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -60,7 +66,7 @@ function App() {
     total: number;
   } | null>(null);
   const orderIdempotencyKey = useRef(crypto.randomUUID());
-  const [profile, setProfile] = useState<{ id: string; name: string; email: string; phone: string; role: 'ADMIN' | 'CUSTOMER' } | null>(null);
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState<{ municipality: string; ward: string; street: string; landmark: string; postalCode: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
@@ -94,7 +100,7 @@ function App() {
     fetch('/api/auth/me', { credentials: 'same-origin' })
       .then(async (response) => {
         const result = await response.json().catch(() => null) as {
-          user?: { id: string; name: string; email: string; phone: string; role: 'ADMIN' | 'CUSTOMER' };
+          user?: AccountProfile;
           error?: string;
         } | null;
         if (!active) return;
@@ -193,7 +199,7 @@ function App() {
           : { username, password })
       });
       const result = await response.json().catch(() => null) as {
-        user?: { id: string; name: string; email: string; phone: string; role: 'ADMIN' | 'CUSTOMER' };
+        user?: AccountProfile;
         error?: string;
       } | null;
       if (!response.ok || !result?.user) {
@@ -222,6 +228,51 @@ function App() {
       setProfileError('');
     } catch {
       setProfileError('Account service is unavailable. You could not be signed out.');
+    }
+  };
+  const updateProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!profile || profileSaving) return;
+    const formData = new FormData(event.currentTarget);
+    const newPassword = String(formData.get('newPassword') ?? '');
+    const confirmNewPassword = String(formData.get('confirmNewPassword') ?? '');
+    if (newPassword && newPassword !== confirmNewPassword) {
+      setProfileUpdateError('The new passwords do not match.');
+      return;
+    }
+
+    setProfileSaving(true);
+    setProfileUpdateError('');
+    setProfileNotice('');
+    try {
+      const response = await fetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          currentPassword: String(formData.get('currentPassword') ?? ''),
+          name: String(formData.get('name') ?? ''),
+          username: String(formData.get('username') ?? ''),
+          email: String(formData.get('email') ?? ''),
+          phone: String(formData.get('phone') ?? ''),
+          ...(newPassword ? { newPassword } : {})
+        })
+      });
+      const result = await response.json().catch(() => null) as {
+        user?: typeof profile;
+        error?: string;
+      } | null;
+      if (!response.ok || !result?.user) {
+        setProfileUpdateError(result?.error ?? (response.status >= 500 ? accountServiceUnavailableMessage : 'Unable to update your profile.'));
+        return;
+      }
+      setProfile(result.user);
+      setProfileDialogOpen(false);
+      setProfileNotice('Your profile has been updated.');
+    } catch {
+      setProfileUpdateError(accountServiceUnavailableMessage);
+    } finally {
+      setProfileSaving(false);
     }
   };
   const saveDeliveryAddress = async (event: FormEvent<HTMLFormElement>) => {
@@ -388,11 +439,13 @@ function App() {
         <button className="brand" onClick={() => navigate('/')} aria-label="NOMAD Nepal home">NOMAD<span>Nepal</span></button>
         <div className="header-actions">
           <button className="icon-button wishlist-button" onClick={() => setWishlistOpen(true)} aria-label={`Open wishlist with ${wishlist.length} ${wishlist.length === 1 ? 'item' : 'items'}`}><Heart /><b>{wishlist.length}</b></button>
+          <button className="icon-button profile-button" onClick={() => { setProfileNotice(''); setProfileUpdateError(''); setProfileDialogOpen(true); }} aria-label="Edit your profile" title="Profile"><UserRound /></button>
           <button className="icon-button cart-button" onClick={() => setCartOpen(true)} aria-label="Cart"><ShoppingBag /><b>{cart.items.reduce((sum, item) => sum + item.quantity, 0)}</b></button>
           <button className="icon-button logout-button" onClick={() => setLogoutConfirmOpen(true)} aria-label="Sign out" title="Sign out"><LogOut /></button>
         </div>
       </header>
       {profileError && <p className="auth-notice" role="alert">{profileError}</p>}
+      {profileNotice && <p className="profile-notice" role="status">{profileNotice}</p>}
 
       <main>
         {isHomePage && <HomePage
@@ -481,8 +534,8 @@ function App() {
               {profileMode === 'register' && <label className="full">Full name<input name="fullName" autoComplete="name" required minLength={2} placeholder="Your full name" /></label>}
               <label className="full">Email / login ID<input name="email" type="email" autoComplete="email" required placeholder="you@example.com" /></label>
               {profileMode === 'register' && <label className="full">Mobile number<input name="phone" type="tel" autoComplete="tel" required pattern="^(\+977(?:-| )?)?9[78][0-9]{8}$" placeholder="+977 98XXXXXXXX" /></label>}
-              <label className="full">Password<input name="password" type="password" autoComplete={profileMode === 'register' ? 'new-password' : 'current-password'} required minLength={8} placeholder={profileMode === 'register' ? '8+ characters, upper/lowercase and number' : 'Your password'} /></label>
-              {profileMode === 'register' && <label className="full">Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" required minLength={8} placeholder="Enter your password again" /></label>}
+              <label className="full">Password<PasswordInput name="password" autoComplete={profileMode === 'register' ? 'new-password' : 'current-password'} required minLength={8} placeholder={profileMode === 'register' ? '8+ characters, upper/lowercase and number' : 'Your password'} /></label>
+              {profileMode === 'register' && <label className="full">Confirm password<PasswordInput name="confirmPassword" autoComplete="new-password" required minLength={8} placeholder="Enter your password again" /></label>}
               {profileError && <p className="form-error full" role="alert">{profileError}</p>}
               <button className="checkout-button full" type="submit">{profileMode === 'register' ? 'CREATE PROFILE & CONTINUE' : 'SIGN IN & CONTINUE'} <ArrowRight /></button>
             </form>
@@ -552,6 +605,27 @@ function App() {
             }}>ADD TO BAG <ShoppingBag /></button>
           </div>
         </motion.div>
+      </motion.div>}</AnimatePresence>
+
+      <AnimatePresence>{profileDialogOpen && profile && <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => { if (!profileSaving) setProfileDialogOpen(false); }}>
+        <motion.section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }} onClick={(event) => event.stopPropagation()}>
+          <div className="profile-dialog-heading">
+            <div><p>YOUR ACCOUNT</p><h2 id="profile-dialog-title">Edit profile</h2></div>
+            <button type="button" className="modal-close" aria-label="Close profile" disabled={profileSaving} onClick={() => setProfileDialogOpen(false)}><X /></button>
+          </div>
+          <p className="profile-dialog-copy">Update your contact and sign-in details. Confirm your current password to save changes.</p>
+          <form className="profile-form" onSubmit={(event) => void updateProfile(event)}>
+            <label>Full name<input name="name" autoComplete="name" required minLength={2} maxLength={100} defaultValue={profile.name} /></label>
+            <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={30} pattern="[A-Za-z0-9_-]+" defaultValue={profile.username} /></label>
+            <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254} defaultValue={profile.email} /></label>
+            <label>Mobile number<input name="phone" type="tel" autoComplete="tel" required pattern="^(\\+977(?:-| )?)?9[78][0-9]{8}$" defaultValue={profile.phone} /></label>
+            <label>New password <span>(leave blank to keep current)</span><PasswordInput name="newPassword" autoComplete="new-password" minLength={8} maxLength={72} placeholder="At least 8 characters" /></label>
+            <label>Confirm new password<PasswordInput name="confirmNewPassword" autoComplete="new-password" minLength={8} maxLength={72} /></label>
+            <label className="profile-current-password">Current password<PasswordInput name="currentPassword" autoComplete="current-password" required maxLength={72} /></label>
+            {profileUpdateError && <p className="profile-form-error" role="alert">{profileUpdateError}</p>}
+            <button className="checkout-button" type="submit" disabled={profileSaving}>{profileSaving ? 'SAVING PROFILE…' : 'SAVE CHANGES'} {!profileSaving && <ArrowRight />}</button>
+          </form>
+        </motion.section>
       </motion.div>}</AnimatePresence>
 
       <AnimatePresence>{logoutConfirmOpen && <motion.div className="modal-backdrop logout-confirm-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setLogoutConfirmOpen(false)}>

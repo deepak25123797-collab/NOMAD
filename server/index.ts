@@ -81,6 +81,14 @@ const loginSchema = z.object({
   username: z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_-]+$/, 'Invalid username.'),
   password: z.string().min(1).max(72)
 });
+const profileUpdateSchema = z.object({
+  currentPassword: z.string().min(1).max(72),
+  name: z.string().trim().min(2).max(100),
+  username: usernameSchema,
+  email: z.string().trim().email().max(254),
+  phone: phoneSchema,
+  newPassword: passwordSchema.optional()
+});
 const addressSchema = z.object({
   province: z.string().trim().min(2).max(100),
   district: z.string().trim().min(2).max(100),
@@ -252,10 +260,10 @@ app.post('/api/auth/register', authLimiter, async (request, response) => {
   try {
     const user = await prisma.user.create({
       data: { name, username, email: normalizedEmail, phone, passwordHash },
-      select: { id: true, name: true, email: true, phone: true, role: true }
+      select: { id: true, name: true, username: true, email: true, phone: true, role: true }
     });
     setSessionCookie(response, await createSession(user));
-    response.status(201).json({ user: { id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role } });
+    response.status(201).json({ user });
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
       response.status(409).json({ error: 'Unable to create an account with those details. Please review them or try again.' });
@@ -275,7 +283,7 @@ app.post('/api/auth/login', authLimiter, async (request, response) => {
   const loginUsername = parsed.data.username;
   const user = await prisma.user.findUnique({
     where: { username: loginUsername },
-    select: { id: true, name: true, email: true, phone: true, role: true, passwordHash: true }
+    select: { id: true, name: true, username: true, email: true, phone: true, role: true, passwordHash: true }
   });
   const isValidPassword = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? dummyPasswordHash);
   if (!user || !isValidPassword) {
@@ -284,7 +292,7 @@ app.post('/api/auth/login', authLimiter, async (request, response) => {
   }
 
   setSessionCookie(response, await createSession(user));
-  response.json({ user: { id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role } });
+  response.json({ user: { id: user.id, name: user.name, username: user.username, email: user.email, phone: user.phone, role: user.role } });
 });
 
 app.get('/api/auth/me', async (request, response) => {
@@ -295,7 +303,7 @@ app.get('/api/auth/me', async (request, response) => {
   }
   const user = await prisma.user.findUnique({
     where: { id: session.id },
-    select: { id: true, name: true, email: true, phone: true, role: true }
+    select: { id: true, name: true, username: true, email: true, phone: true, role: true }
   });
   if (!user) {
     clearSessionCookie(response);
@@ -303,6 +311,52 @@ app.get('/api/auth/me', async (request, response) => {
     return;
   }
   response.json({ user });
+});
+
+app.put('/api/auth/profile', authLimiter, async (request, response) => {
+  const session = await getSession(request);
+  if (!session) {
+    response.status(401).json({ error: 'Sign in to update your profile.' });
+    return;
+  }
+  const parsed = profileUpdateSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Profile details are invalid.' });
+    return;
+  }
+
+  const currentUser = await prisma.user.findUnique({
+    where: { id: session.id },
+    select: { id: true, passwordHash: true }
+  });
+  if (!currentUser || !(await bcrypt.compare(parsed.data.currentPassword, currentUser.passwordHash))) {
+    response.status(401).json({ error: 'Your current password is incorrect.' });
+    return;
+  }
+
+  const email = parsed.data.email.toLowerCase();
+  const data = {
+    name: parsed.data.name,
+    username: parsed.data.username,
+    email,
+    phone: parsed.data.phone,
+    ...(parsed.data.newPassword ? { passwordHash: await bcrypt.hash(parsed.data.newPassword, 12) } : {})
+  };
+  try {
+    const user = await prisma.user.update({
+      where: { id: currentUser.id },
+      data,
+      select: { id: true, name: true, username: true, email: true, phone: true, role: true }
+    });
+    setSessionCookie(response, await createSession(user));
+    response.json({ user });
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      response.status(409).json({ error: 'That username or email address is already in use.' });
+      return;
+    }
+    throw error;
+  }
 });
 
 app.post('/api/auth/logout', (_request, response) => {

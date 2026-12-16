@@ -82,6 +82,7 @@ See `DEPLOY_CHECKLIST.md` for the deployment sequence.
 - The browser never receives the password hash or password. Neon PostgreSQL provides the free hosted database used for account and address storage. Successful authentication creates a seven-day, HTTP-only, SameSite=Lax session cookie; it is marked Secure in production.
 - Sign-in requests are rate limited. API payloads are validated with Zod, and mutations reject unexpected request origins.
 - Delivery addresses are associated with the authenticated account and saved in PostgreSQL.
+- Signed-in shoppers can open the person icon in the storefront header to edit their name, username, email, phone, and optionally password. Every profile update requires the current password; password changes are bcrypt-hashed, and the session is refreshed after a successful update.
 
 For production, deploy the API behind the same site origin (or a reverse proxy for `/api`) so the HTTP-only session cookie remains same-site. Set `APP_ORIGIN` to the exact storefront origin, configure HTTPS, and set `NODE_ENV=production`. Run `npm run db:deploy` as the deployment migration step.
 
