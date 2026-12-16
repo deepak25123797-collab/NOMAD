@@ -16,10 +16,12 @@ export const productsQuery = `*[
   "colorVariants": colorVariants[] {
     name,
     hex,
-    "image": image.asset->url
+    "image": image.asset->url,
+    stockBySize[] { size, quantity }
   },
   sizes,
   "story": description,
+  features,
   "isNewArrival": isNewArrival
 }`;
 
@@ -28,6 +30,7 @@ export type SanityProduct = Omit<Product, 'badge' | 'group' | 'colorVariants' | 
   group?: ProductGroup;
   colorVariants?: Array<Omit<ProductColorVariant, 'image'> & { image?: string | null }>;
   searchTerms?: string[];
+  features?: string[];
   isNewArrival: boolean;
 };
 
@@ -44,6 +47,7 @@ export function mapSanityProduct(product: SanityProduct): Product {
     category: group === 'Bags' ? 'Bags' : product.category,
     group,
     searchTerms,
+    features: product.features?.filter((feature) => feature.trim().length > 0) ?? [],
     colorVariants,
     badge: product.isNewArrival ? 'NEW' : undefined,
     sizes: product.sizes?.length ? product.sizes : undefined

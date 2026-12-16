@@ -1,6 +1,6 @@
 import { defineConfig } from 'sanity';
 import { structureTool } from 'sanity/structure';
-import { product, productColorVariant } from './schemas/product';
+import { product, productColorVariant, productStockLevel } from './schemas/product';
 import { siteSettings } from './schemas/siteSettings';
 
 export default defineConfig({
@@ -11,7 +11,7 @@ export default defineConfig({
   dataset: 'production',
   plugins: [structureTool()],
   schema: {
-    types: [productColorVariant, product, siteSettings],
+    types: [productStockLevel, productColorVariant, product, siteSettings],
     templates: (templates) => [
       ...templates,
       {
@@ -201,6 +201,90 @@ export default defineConfig({
           sizes: [],
           isNewArrival: true,
           isActive: false
+        }
+      },
+      {
+        id: 'sample-summit-graphic-tee',
+        title: 'Sample: Summit Graphic Tee',
+        schemaType: 'product',
+        value: {
+          title: 'Summit Graphic Tee', slug: { _type: 'slug', current: 'summit-graphic-tee' },
+          category: 'T-Shirts', productGroup: 'Upper-body clothing',
+          searchTerms: ['tee', 'graphic shirt', 'cotton top'], price: 2400,
+          description: 'A breathable printed tee inspired by Himalayan trails.',
+          features: ['100% soft cotton', 'Relaxed unisex fit', 'Screen-printed artwork', 'Pre-shrunk fabric'],
+          colorVariants: [{ _type: 'productColorVariant', _key: 'cream', name: 'Cream', hex: '#F3F1EB' }, { _type: 'productColorVariant', _key: 'forest', name: 'Forest', hex: '#4E6045' }],
+          sizes: ['S', 'M', 'L', 'XL'], isNewArrival: true, isActive: false
+        }
+      },
+      {
+        id: 'sample-kathmandu-zip-hoodie',
+        title: 'Sample: Kathmandu Zip Hoodie',
+        schemaType: 'product',
+        value: {
+          title: 'Kathmandu Zip Hoodie', slug: { _type: 'slug', current: 'kathmandu-zip-hoodie' },
+          category: 'Hoodies', productGroup: 'Upper-body clothing',
+          searchTerms: ['hoodie', 'zip hoodie', 'sweatshirt'], price: 4800,
+          description: 'A midweight zip hoodie for changing Nepal weather.',
+          features: ['Midweight fleece', 'Full-length zipper', 'Two side pockets', 'Adjustable hood'],
+          colorVariants: [{ _type: 'productColorVariant', _key: 'navy', name: 'Navy', hex: '#27394D' }, { _type: 'productColorVariant', _key: 'stone', name: 'Stone', hex: '#B6B0A4' }],
+          sizes: ['S', 'M', 'L', 'XL'], isNewArrival: true, isActive: false
+        }
+      },
+      {
+        id: 'sample-washed-ridge-jeans',
+        title: 'Sample: Washed Ridge Jeans',
+        schemaType: 'product',
+        value: {
+          title: 'Washed Ridge Jeans', slug: { _type: 'slug', current: 'washed-ridge-jeans' },
+          category: 'Jeans', productGroup: 'Lower-body clothing',
+          searchTerms: ['jeans', 'denim', 'pants'], price: 4300,
+          description: 'Relaxed denim jeans washed for a soft, lived-in feel.',
+          features: ['Cotton denim', 'Relaxed straight leg', 'Five-pocket design', 'Classic zipper fly'],
+          colorVariants: [{ _type: 'productColorVariant', _key: 'washed-blue', name: 'Washed blue', hex: '#7890A8' }, { _type: 'productColorVariant', _key: 'black', name: 'Black', hex: '#171717' }],
+          sizes: ['28', '30', '32', '34'], isNewArrival: true, isActive: false
+        }
+      },
+      {
+        id: 'sample-monsoon-shell-jacket',
+        title: 'Sample: Monsoon Shell Jacket',
+        schemaType: 'product',
+        value: {
+          title: 'Monsoon Shell Jacket', slug: { _type: 'slug', current: 'monsoon-shell-jacket' },
+          category: 'Jackets', productGroup: 'Upper-body clothing',
+          searchTerms: ['jacket', 'rain jacket', 'shell'], price: 5200,
+          description: 'A lightweight weather shell for rain and windy journeys.',
+          features: ['Water-resistant shell', 'Adjustable hood', 'Secure zip pockets', 'Packable design'],
+          colorVariants: [{ _type: 'productColorVariant', _key: 'ochre', name: 'Ochre', hex: '#B68A45' }, { _type: 'productColorVariant', _key: 'charcoal', name: 'Charcoal', hex: '#444444' }],
+          sizes: ['S', 'M', 'L', 'XL'], isNewArrival: true, isActive: false
+        }
+      },
+      {
+        id: 'sample-travel-utility-jacket',
+        title: 'Sample: Travel Utility Jacket',
+        schemaType: 'product',
+        value: {
+          title: 'Travel Utility Jacket', slug: { _type: 'slug', current: 'travel-utility-jacket' },
+          category: 'Jackets', productGroup: 'Upper-body clothing',
+          searchTerms: ['jacket', 'utility jacket', 'overshirt'], price: 4900,
+          description: 'A versatile utility jacket with practical everyday storage.',
+          features: ['Cotton twill', 'Four utility pockets', 'Relaxed fit', 'Corrosion-resistant buttons'],
+          colorVariants: [{ _type: 'productColorVariant', _key: 'olive', name: 'Olive', hex: '#68705A' }, { _type: 'productColorVariant', _key: 'sand', name: 'Sand', hex: '#C8B99D' }],
+          sizes: ['S', 'M', 'L', 'XL'], isNewArrival: true, isActive: false
+        }
+      },
+      {
+        id: 'sample-river-coord-set',
+        title: 'Sample: River Co-ord Set',
+        schemaType: 'product',
+        value: {
+          title: 'River Co-ord Set', slug: { _type: 'slug', current: 'river-coord-set' },
+          category: 'Co-ords', productGroup: 'Upper-body clothing',
+          searchTerms: ['co-ord', 'matching set', 'two piece'], price: 4400,
+          description: 'A coordinated two-piece set for easy everyday styling.',
+          features: ['Two-piece set', 'Soft breathable blend', 'Relaxed silhouette', 'Wear together or separately'],
+          colorVariants: [{ _type: 'productColorVariant', _key: 'sage', name: 'Sage', hex: '#9FA88F' }, { _type: 'productColorVariant', _key: 'rust', name: 'Rust', hex: '#9B533A' }],
+          sizes: ['S', 'M', 'L', 'XL'], isNewArrival: true, isActive: false
         }
       },
       {

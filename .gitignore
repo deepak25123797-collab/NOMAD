@@ -27,3 +27,6 @@ build/
 *.njsproj
 *.sln
 *.sw?
+.neon
+node_modules/
+.env.local

@@ -28,7 +28,8 @@ function LoginPage({ mode, error, submitting, onModeChange, onSubmit }: LoginPag
           <p className="login-description">Sign in or create an account to explore the collection.</p>
           <form className="login-form" onSubmit={onSubmit}>
             {isRegistering && <label>Full name<input name="fullName" autoComplete="name" required minLength={2} placeholder="Your full name" /></label>}
-            <label>Email address<input name="email" type="email" autoComplete="email" required placeholder="you@example.com" /></label>
+            <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={30} pattern="(?:[A-Za-z0-9_]|-)+" placeholder={isRegistering ? 'Choose a username' : 'Your username'} /></label>
+            {isRegistering && <label>Email address<input name="email" type="email" autoComplete="email" required placeholder="you@example.com" /></label>}
             {isRegistering && <label>Mobile number<input name="phone" type="tel" autoComplete="tel" required pattern="^(\+977(?:-| )?)?9[78][0-9]{8}$" placeholder="+977 98XXXXXXXX" /></label>}
             <label>Password<input name="password" type="password" autoComplete={isRegistering ? 'new-password' : 'current-password'} required minLength={8} placeholder={isRegistering ? 'At least 8 characters' : 'Your password'} /></label>
             {isRegistering && <label>Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" required minLength={8} placeholder="Enter your password again" /></label>}

@@ -8,6 +8,7 @@ type CartStore = {
   add: (product: Product, size?: string, colour?: string) => void;
   remove: (cartKey: string) => void;
   changeQuantity: (cartKey: string, delta: number) => void;
+  clear: () => void;
   wishlist: Product[];
   toggleWishlist: (product: Product) => void;
 };
@@ -21,6 +22,7 @@ export const useCart = create<CartStore>()(persist((set) => ({
   }),
   remove: (cartKey) => set((state) => ({ items: state.items.filter((item) => item.cartKey !== cartKey) })),
   changeQuantity: (cartKey, delta) => set((state) => ({ items: state.items.map((item) => item.cartKey === cartKey ? { ...item, quantity: Math.max(1, item.quantity + delta) } : item) })),
+  clear: () => set({ items: [] }),
   wishlist: [],
   toggleWishlist: (product) => set((state) => ({
     wishlist: state.wishlist.some((item) => item.id === product.id)

@@ -11,9 +11,32 @@ enum UserRole {
   ADMIN
 }
 
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  KHALTI
+  ESEWA
+  COD
+  WHATSAPP
+}
+
+enum PaymentStatus {
+  UNPAID
+  COD_PENDING
+  PAID
+  FAILED
+}
+
 model User {
   id           String    @id @default(cuid())
   name         String
+  username     String    @unique
   email        String    @unique
   passwordHash String
   phone        String
@@ -21,8 +44,51 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   addresses    Address[]
+  orders       Order[]
 
   @@index([createdAt])
+}
+
+model Order {
+  id              String        @id @default(cuid())
+  orderNumber     String        @unique
+  idempotencyKey  String        @unique
+  userId          String
+  status          OrderStatus   @default(PENDING)
+  paymentMethod   PaymentMethod
+  paymentStatus   PaymentStatus @default(UNPAID)
+  subtotal        Int
+  shipping        Int
+  tax             Int
+  total           Int
+  currency        String        @default("NPR")
+  province        String
+  district        String
+  shippingAddress Json
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items           OrderItem[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([paymentStatus, createdAt])
+}
+
+model OrderItem {
+  id                String @id @default(cuid())
+  orderId           String
+  sanityProductId   String
+  titleSnapshot     String
+  slugSnapshot      String
+  colourSnapshot    String
+  sizeSnapshot      String
+  imageSnapshot     String
+  unitPriceSnapshot Int
+  quantity          Int
+  order             Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
 }
 
 model Address {

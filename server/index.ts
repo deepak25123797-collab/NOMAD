@@ -6,6 +6,7 @@ import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
+import { createClient } from '@sanity/client';
 import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
 import express from 'express';
@@ -19,6 +20,15 @@ if (!authSecret || authSecret.length < 32) throw new Error('AUTH_SECRET must con
 
 const pool = new Pool({ connectionString: databaseUrl });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
+const sanityClient = createClient({
+  projectId: process.env.SANITY_PROJECT_ID ?? process.env.VITE_SANITY_PROJECT_ID ?? 'mivmcb1n',
+  dataset: process.env.SANITY_DATASET ?? process.env.VITE_SANITY_DATASET ?? 'production',
+  apiVersion: '2025-02-19',
+  useCdn: false
+});
+const sanityInventoryClient = process.env.SANITY_API_TOKEN
+  ? sanityClient.withConfig({ token: process.env.SANITY_API_TOKEN, useCdn: false })
+  : null;
 const app = express();
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3001);
 const sessionCookie = 'nomad_session';
@@ -59,14 +69,16 @@ const passwordSchema = z.string()
   .refine((value) => !new Set(['password1', 'password123', 'welcome123', 'qwerty123']).has(value.toLowerCase()), 'Choose a less common password.');
 
 const phoneSchema = z.string().trim().regex(/^(?:\+977[- ]?)?9[78]\d{8}$/, 'Enter a valid Nepali mobile number.');
+const usernameSchema = z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_-]+$/, 'Username can contain only letters, numbers, underscores, and hyphen.');
 const registerSchema = z.object({
   name: z.string().trim().min(2).max(100),
+  username: usernameSchema,
   email: z.string().trim().email().max(254),
   phone: phoneSchema,
   password: passwordSchema
 });
 const loginSchema = z.object({
-  email: z.string().trim().email().max(254),
+  username: z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_-]+$/, 'Invalid username.'),
   password: z.string().min(1).max(72)
 });
 const addressSchema = z.object({
@@ -78,6 +90,91 @@ const addressSchema = z.object({
   landmark: z.string().trim().max(200).optional(),
   postalCode: z.string().trim().max(20).optional()
 });
+const orderSchema = z.object({
+  idempotencyKey: z.string().uuid(),
+  paymentMethod: z.enum(['KHALTI', 'ESEWA', 'COD', 'WHATSAPP']),
+  items: z.array(z.object({
+    productId: z.string().min(1).max(128),
+    size: z.string().min(1).max(30),
+    colour: z.string().min(1).max(40),
+    quantity: z.number().int().min(1).max(20)
+  })).min(1).max(30),
+  province: z.string().trim().min(2).max(100),
+  district: z.string().trim().min(2).max(100),
+  municipality: z.string().trim().min(2).max(120),
+  ward: z.string().trim().regex(/^\d{1,2}$/),
+  street: z.string().trim().min(2).max(200),
+  landmark: z.string().trim().max(200).optional(),
+  postalCode: z.string().trim().max(20).optional()
+});
+
+type InventoryProduct = {
+  _id: string;
+  _rev: string;
+  title: string;
+  isActive?: boolean;
+  colorVariants?: Array<{
+    name: string;
+    stockBySize?: Array<{ size: string; quantity: number }>;
+  }>;
+};
+
+class OutOfStockError extends Error {}
+class InventoryNotConfiguredError extends Error {}
+
+async function adjustInventory(
+  demands: Array<{ productId: string; colour: string; size: string; quantity: number }>,
+  direction: -1 | 1
+) {
+  if (!sanityInventoryClient) throw new InventoryNotConfiguredError();
+  const groupedDemands = new Map<string, { productId: string; colour: string; size: string; quantity: number }>();
+  for (const demand of demands) {
+    const key = JSON.stringify([demand.productId, demand.colour, demand.size]);
+    const existing = groupedDemands.get(key);
+    groupedDemands.set(key, { ...demand, quantity: demand.quantity + (existing?.quantity ?? 0) });
+  }
+  const productIds = [...new Set([...groupedDemands.values()].map(({ productId }) => productId))];
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const products = await sanityInventoryClient.fetch<InventoryProduct[]>(
+      '*[_type == "product" && _id in $ids] { _id, _rev, title, isActive, colorVariants[] { name, stockBySize[] { size, quantity } } }',
+      { ids: productIds }
+    );
+    const byId = new Map(products.map((product) => [product._id, product]));
+    const updates = new Map<string, { product: InventoryProduct; set: Record<string, number> }>();
+
+    for (const demand of groupedDemands.values()) {
+      const product = byId.get(demand.productId);
+      const variant = product?.colorVariants?.find((entry) => entry.name === demand.colour);
+      const stockIndex = variant?.stockBySize?.findIndex((entry) => entry.size === demand.size) ?? -1;
+      const stock = stockIndex >= 0 ? variant?.stockBySize?.[stockIndex] : undefined;
+      if (!product || product.isActive !== true || !variant || !stock || !Number.isInteger(stock.quantity) || stock.quantity < 0) {
+        throw new OutOfStockError(`${product?.title ?? 'This product'} has no stock set for ${demand.colour}, size ${demand.size}.`);
+      }
+      const nextQuantity = stock.quantity + direction * demand.quantity;
+      if (nextQuantity < 0) throw new OutOfStockError(`${product.title} (${demand.colour}, size ${demand.size}) does not have enough stock.`);
+      const variantIndex = product.colorVariants?.indexOf(variant) ?? -1;
+      const update = updates.get(product._id) ?? { product, set: {} };
+      update.set[`colorVariants[${variantIndex}].stockBySize[${stockIndex}].quantity`] = nextQuantity;
+      updates.set(product._id, update);
+    }
+
+    const transaction = sanityInventoryClient.transaction();
+    for (const { product, set } of updates.values()) {
+      transaction.patch(product._id, (patch) => patch.ifRevisionId(product._rev).set(set));
+    }
+    try {
+      await transaction.commit();
+      return;
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 409 && attempt < 2) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new Error('Inventory changed too frequently to complete this order. Please try again.');
+}
 
 function setSessionCookie(response: express.Response, token: string) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
@@ -149,12 +246,12 @@ app.post('/api/auth/register', authLimiter, async (request, response) => {
     return;
   }
 
-  const { name, email, phone, password } = parsed.data;
+  const { name, username, email, phone, password } = parsed.data;
   const normalizedEmail = email.toLowerCase();
   const passwordHash = await bcrypt.hash(password, 12);
   try {
     const user = await prisma.user.create({
-      data: { name, email: normalizedEmail, phone, passwordHash },
+      data: { name, username, email: normalizedEmail, phone, passwordHash },
       select: { id: true, name: true, email: true, phone: true, role: true }
     });
     setSessionCookie(response, await createSession(user));
@@ -171,17 +268,18 @@ app.post('/api/auth/register', authLimiter, async (request, response) => {
 app.post('/api/auth/login', authLimiter, async (request, response) => {
   const parsed = loginSchema.safeParse(request.body);
   if (!parsed.success) {
-    response.status(400).json({ error: 'Invalid email or password.' });
+    response.status(400).json({ error: 'Invalid username or password.' });
     return;
   }
 
+  const loginUsername = parsed.data.username;
   const user = await prisma.user.findUnique({
-    where: { email: parsed.data.email.toLowerCase() },
+    where: { username: loginUsername },
     select: { id: true, name: true, email: true, phone: true, role: true, passwordHash: true }
   });
   const isValidPassword = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? dummyPasswordHash);
   if (!user || !isValidPassword) {
-    response.status(401).json({ error: 'Invalid email or password.' });
+    response.status(401).json({ error: 'Invalid username or password.' });
     return;
   }
 
@@ -212,24 +310,6 @@ app.post('/api/auth/logout', (_request, response) => {
   response.status(204).end();
 });
 
-app.get('/api/admin/users', requireAdmin, async (_request, response) => {
-  const users = await prisma.user.findMany({
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      phone: true,
-      role: true,
-      createdAt: true,
-      _count: { select: { addresses: true } }
-    },
-    orderBy: { createdAt: 'desc' }
-  });
-  response.json({
-    users: users.map(({ _count, ...user }) => ({ ...user, addressCount: _count.addresses }))
-  });
-});
-
 app.post('/api/addresses', async (request, response) => {
   const session = await getSession(request);
   if (!session) {
@@ -246,6 +326,232 @@ app.post('/api/addresses', async (request, response) => {
     select: { id: true, province: true, district: true, municipality: true, ward: true, street: true, landmark: true, postalCode: true }
   });
   response.status(201).json({ address });
+});
+
+app.post('/api/orders', async (request, response) => {
+  const session = await getSession(request);
+  if (!session) {
+    response.status(401).json({ error: 'Sign in before placing an order.' });
+    return;
+  }
+
+  const parsed = orderSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Order details are invalid.' });
+    return;
+  }
+
+  const existingOrder = await prisma.order.findUnique({
+    where: { idempotencyKey: parsed.data.idempotencyKey },
+    select: { id: true, orderNumber: true, status: true, paymentStatus: true, total: true, userId: true }
+  });
+  if (existingOrder) {
+    if (existingOrder.userId !== session.id) {
+      response.status(409).json({ error: 'This order request has already been used.' });
+      return;
+    }
+    response.status(200).json({
+      order: {
+        id: existingOrder.id,
+        orderNumber: existingOrder.orderNumber,
+        status: existingOrder.status,
+        paymentStatus: existingOrder.paymentStatus,
+        total: existingOrder.total
+      }
+    });
+    return;
+  }
+
+  const customer = await prisma.user.findUnique({
+    where: { id: session.id },
+    select: { id: true, name: true, email: true, phone: true }
+  });
+  if (!customer) {
+    clearSessionCookie(response);
+    response.status(401).json({ error: 'Sign in before placing an order.' });
+    return;
+  }
+
+  const ids = [...new Set(parsed.data.items.map((item) => item.productId))];
+  const catalogProducts = await sanityClient.fetch<Array<{
+    _id: string;
+    title: string;
+    slug?: { current?: string };
+    price: number;
+    isActive?: boolean;
+    mainImageUrl?: string;
+    sizes?: string[];
+    colours?: string[];
+    colorVariants?: Array<{ name: string; hex: string; imageUrl?: string }>;
+  }>>(
+    `*[_type == "product" && _id in $ids && isActive == true] {
+      _id, title, slug, price, isActive, sizes, colours,
+      "mainImageUrl": mainImage.asset->url,
+      "colorVariants": colorVariants[] { name, hex, "imageUrl": image.asset->url }
+    }`,
+    { ids }
+  );
+  const productById = new Map(catalogProducts.map((product) => [product._id, product]));
+  const snapshotItems: Array<{
+    sanityProductId: string;
+    titleSnapshot: string;
+    slugSnapshot: string;
+    colourSnapshot: string;
+    sizeSnapshot: string;
+    imageSnapshot: string;
+    unitPriceSnapshot: number;
+    quantity: number;
+  }> = [];
+  let subtotal = 0;
+
+  for (const requestedItem of parsed.data.items) {
+    const product = productById.get(requestedItem.productId);
+    if (!product || !Number.isInteger(product.price) || product.price < 1 || !product.mainImageUrl) {
+      response.status(400).json({ error: 'A product in your cart is no longer available. Refresh the shop and try again.' });
+      return;
+    }
+    const availableSize = product.sizes?.length ? product.sizes.includes(requestedItem.size) : requestedItem.size === 'One size';
+    const matchingColour = product.colorVariants?.find((variant) => variant.name === requestedItem.colour);
+    const availableLegacyColour = !product.colorVariants?.length &&
+      (product.colours?.includes(requestedItem.colour) || requestedItem.colour === 'Default');
+    if (!availableSize || (!matchingColour && !availableLegacyColour)) {
+      response.status(400).json({ error: `${product.title} no longer has the selected size or colour.` });
+      return;
+    }
+    const imageSnapshot = matchingColour?.imageUrl ?? product.mainImageUrl;
+    if (!imageSnapshot) {
+      response.status(400).json({ error: `${product.title} is missing a product image and cannot be ordered.` });
+      return;
+    }
+
+    subtotal += product.price * requestedItem.quantity;
+    snapshotItems.push({
+      sanityProductId: product._id,
+      titleSnapshot: product.title,
+      slugSnapshot: product.slug?.current ?? product._id,
+      colourSnapshot: requestedItem.colour,
+      sizeSnapshot: requestedItem.size,
+      imageSnapshot,
+      unitPriceSnapshot: product.price,
+      quantity: requestedItem.quantity
+    });
+  }
+
+  const isValleyDistrict = ['Kathmandu', 'Lalitpur', 'Bhaktapur'].includes(parsed.data.district);
+  const shipping = subtotal >= 5000 ? 0 : isValleyDistrict ? 150 : 250;
+  const tax = Math.round(subtotal * 0.13);
+  const total = subtotal + shipping + tax;
+  const orderNumber = `NMD-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(3).toString('hex').toUpperCase()}`;
+  const addressSnapshot = {
+    fullName: customer.name,
+    phone: customer.phone,
+    province: parsed.data.province,
+    district: parsed.data.district,
+    municipality: parsed.data.municipality,
+    ward: parsed.data.ward,
+    street: parsed.data.street,
+    landmark: parsed.data.landmark ?? null,
+    postalCode: parsed.data.postalCode ?? null
+  };
+
+  let inventoryReserved = false;
+  try {
+    await adjustInventory(parsed.data.items, -1);
+    inventoryReserved = true;
+    const order = await prisma.order.create({
+      data: {
+        orderNumber,
+        idempotencyKey: parsed.data.idempotencyKey,
+        userId: customer.id,
+        paymentMethod: parsed.data.paymentMethod,
+        paymentStatus: parsed.data.paymentMethod === 'COD' ? 'COD_PENDING' : 'UNPAID',
+        subtotal,
+        shipping,
+        tax,
+        total,
+        province: parsed.data.province,
+        district: parsed.data.district,
+        shippingAddress: addressSnapshot,
+        items: { create: snapshotItems }
+      },
+      select: { id: true, orderNumber: true, status: true, paymentStatus: true, total: true }
+    });
+    response.status(201).json({ order });
+  } catch (error) {
+    if (inventoryReserved) {
+      try {
+        await adjustInventory(parsed.data.items, 1);
+      } catch (restoreError) {
+        throw new Error('Order creation failed and the reserved Sanity stock could not be restored.', { cause: restoreError });
+      }
+    }
+    if (error instanceof OutOfStockError) {
+      response.status(409).json({ error: error.message });
+      return;
+    }
+    if (error instanceof InventoryNotConfiguredError) {
+      response.status(503).json({ error: 'Inventory ordering is not configured. Please contact the shop before retrying.' });
+      return;
+    }
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      const duplicate = await prisma.order.findUnique({
+        where: { idempotencyKey: parsed.data.idempotencyKey },
+        select: { id: true, orderNumber: true, status: true, paymentStatus: true, total: true, userId: true }
+      });
+      if (duplicate?.userId === session.id) {
+        response.status(200).json({
+          order: {
+            id: duplicate.id,
+            orderNumber: duplicate.orderNumber,
+            status: duplicate.status,
+            paymentStatus: duplicate.paymentStatus,
+            total: duplicate.total
+          }
+        });
+        return;
+      }
+      response.status(409).json({ error: 'This order request has already been used.' });
+      return;
+    }
+    throw error;
+  }
+});
+
+app.get('/api/admin/orders', requireAdmin, async (_request, response) => {
+  const orders = await prisma.order.findMany({
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      paymentMethod: true,
+      paymentStatus: true,
+      subtotal: true,
+      shipping: true,
+      tax: true,
+      total: true,
+      province: true,
+      district: true,
+      shippingAddress: true,
+      createdAt: true,
+      user: { select: { id: true, name: true, email: true, phone: true } },
+      items: {
+        select: {
+          id: true,
+          titleSnapshot: true,
+          slugSnapshot: true,
+          colourSnapshot: true,
+          sizeSnapshot: true,
+          imageSnapshot: true,
+          unitPriceSnapshot: true,
+          quantity: true
+        },
+        orderBy: { id: 'asc' }
+      }
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 200
+  });
+  response.json({ orders });
 });
 
 if (process.env.NODE_ENV === 'production') {

@@ -1,15 +1,9 @@
-databases:
-  - name: nomad-nepal-db
-    databaseName: nomad_nepal
-    user: nomad_nepal
-    plan: basic-256mb
-    region: oregon
 services:
   - type: web
     name: nomad-nepal-store
     runtime: node
     region: oregon
-    plan: starter
+    plan: free
     buildCommand: npm ci --include=dev && npm run db:generate && npm run studio:build && npm run build
     preDeployCommand: npm run db:deploy
     startCommand: npm run start
@@ -18,9 +12,9 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: nomad-nepal-db
-          property: connectionString
+        sync: false
+      - key: SANITY_API_TOKEN
+        sync: false
       - key: AUTH_SECRET
         generateValue: true
       - key: APP_ORIGIN

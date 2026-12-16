@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Heart, LogOut, Menu, Minus, Plus, Search, ShoppingBag, SlidersHorizontal, X } from 'lucide-react';
@@ -52,11 +52,19 @@ function App() {
   const [profileMode, setProfileMode] = useState<'register' | 'login'>('login');
   const [authLoading, setAuthLoading] = useState(true);
   const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [orderSubmitting, setOrderSubmitting] = useState(false);
+  const [orderConfirmation, setOrderConfirmation] = useState<{
+    orderNumber: string;
+    status: string;
+    paymentStatus: string;
+    total: number;
+  } | null>(null);
+  const orderIdempotencyKey = useRef(crypto.randomUUID());
   const [profile, setProfile] = useState<{ id: string; name: string; email: string; phone: string; role: 'ADMIN' | 'CUSTOMER' } | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState<{ municipality: string; ward: string; street: string; landmark: string; postalCode: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [category, setCategory] = useState('All');
   const [productGroup, setProductGroup] = useState<'All' | ProductGroup>('All');
   const [search, setSearch] = useState('');
   const [minPrice, setMinPrice] = useState('');
@@ -80,7 +88,7 @@ function App() {
   const isContactPage = location.pathname === '/contact';
   const catalogView: 'shop' | 'new' = location.pathname === '/new-arrivals' ? 'new' : 'shop';
   const categoryFromUrl = new URLSearchParams(location.search).get('category') ?? 'All';
-  useEffect(() => setCategory(categoryFromUrl), [categoryFromUrl]);
+  const category = categoryFromUrl;
   useEffect(() => {
     let active = true;
     fetch('/api/auth/me', { credentials: 'same-origin' })
@@ -125,7 +133,6 @@ function App() {
   }, []);
   const navigateTo = (destination: 'shop' | 'story' | 'contact') => {
     setMenuOpen(false);
-    setCategory('All');
     setSearch('');
     setMinPrice('');
     setMaxPrice('');
@@ -138,7 +145,6 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const selectCategory = (item: string) => {
-    setCategory(item);
     setProductGroup('All');
     navigate(item === 'All'
       ? `/${catalogView === 'new' ? 'new-arrivals' : 'shop'}`
@@ -146,7 +152,6 @@ function App() {
   };
   const selectProductGroup = (group: 'All' | ProductGroup) => {
     setProductGroup(group);
-    setCategory('All');
     navigate(`/${catalogView === 'new' ? 'new-arrivals' : 'shop'}`);
   };
   const openProduct = (product: Product, colour?: ProductColorVariant) => {
@@ -157,6 +162,8 @@ function App() {
   const startCheckout = () => {
     setCheckoutStep(profile ? 2 : 1);
     setProfileError('');
+    setOrderConfirmation(null);
+    orderIdempotencyKey.current = crypto.randomUUID();
     setCartOpen(false);
     setCheckoutOpen(true);
   };
@@ -165,6 +172,7 @@ function App() {
     if (authSubmitting) return;
     const formData = new FormData(event.currentTarget);
     const name = String(formData.get('fullName') ?? '').trim();
+    const username = String(formData.get('username') ?? '').trim();
     const email = String(formData.get('email') ?? '').trim().toLowerCase();
     const phone = String(formData.get('phone') ?? '').trim();
     const password = String(formData.get('password') ?? '');
@@ -181,8 +189,8 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify(profileMode === 'register'
-          ? { name, email, phone, password }
-          : { email, password })
+          ? { name, username, email, phone, password }
+          : { username, password })
       });
       const result = await response.json().catch(() => null) as {
         user?: { id: string; name: string; email: string; phone: string; role: 'ADMIN' | 'CUSTOMER' };
@@ -208,6 +216,7 @@ function App() {
         setProfileError('Unable to sign out. Please try again.');
         return;
       }
+      setLogoutConfirmOpen(false);
       setProfile(null);
       setProfileMode('login');
       setProfileError('');
@@ -246,11 +255,54 @@ function App() {
       setProfileError('Account service is unavailable. Your address was not saved.');
     }
   };
+  const placeOrder = async () => {
+    if (orderSubmitting || !profile || !deliveryAddress || cart.items.length === 0) return;
+    setOrderSubmitting(true);
+    setProfileError('');
+    try {
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          idempotencyKey: orderIdempotencyKey.current,
+          paymentMethod: payment.toUpperCase(),
+          items: cart.items.map((item) => ({
+            productId: item.id,
+            size: item.size,
+            colour: item.colour,
+            quantity: item.quantity
+          })),
+          province,
+          district,
+          ...deliveryAddress
+        })
+      });
+      const result = await response.json().catch(() => null) as {
+        order?: { orderNumber: string; status: string; paymentStatus: string; total: number };
+        error?: string;
+      } | null;
+      if (!response.ok || !result?.order) {
+        setProfileError(result?.error ?? (response.status >= 500 ? 'Unable to save your order. Please try again.' : 'The order could not be placed.'));
+        return;
+      }
+      setOrderConfirmation(result.order);
+      setCheckoutStep(4);
+      cart.clear();
+      orderIdempotencyKey.current = crypto.randomUUID();
+    } catch {
+      setProfileError('We could not confirm whether your order was saved. Retry safely; duplicate submissions are prevented.');
+    } finally {
+      setOrderSubmitting(false);
+    }
+  };
   const subtotal = cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const shipping = ['Kathmandu','Lalitpur','Bhaktapur'].includes(district) ? (subtotal >= 5000 ? 0 : 150) : (subtotal >= 5000 ? 0 : 250);
   const vat = subtotal * 0.13;
   const total = subtotal + shipping + vat;
   const selectedColorVariant = selectedProduct?.colorVariants.find((variant) => variant.hex === selectedColour);
+  const selectedStockQuantity = selectedColorVariant?.stockBySize?.find((stock) => stock.size === (selectedSize || 'One size'))?.quantity ?? 0;
+  const selectedVariantIsOutOfStock = selectedStockQuantity < 1;
 
   const allProducts = databaseProducts;
   const shopCategories = useMemo(() => [
@@ -322,9 +374,7 @@ function App() {
     }
     return <AdminPage
       adminName={profile.name}
-      adminEmail={profile.email}
       authError={profileError}
-      onBackToStore={() => navigate('/')}
       onSignOut={signOut}
     />;
   }
@@ -334,12 +384,12 @@ function App() {
       <div className="announcement">{siteSettings?.announcement ?? 'Free shipping across Nepal on orders over Rs. 5,000'} <button onClick={() => navigateTo('shop')}>{siteSettings?.announcementCta ?? 'Shop now'}</button></div>
       <header className="header">
         <button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu /></button>
-        <nav className="left-nav"><button onClick={navigateHome}>HOME</button><button onClick={() => navigateTo('shop')}>SHOP</button><button onClick={() => navigateTo('contact')}>CONTACT</button>{profile.role === 'ADMIN' && <button onClick={() => navigate('/admin')}>ADMIN</button>}</nav>
+        <nav className="left-nav"><button onClick={navigateHome}>HOME</button><button onClick={() => navigateTo('story')}>STORY</button><button onClick={() => navigateTo('contact')}>CONTACT</button>{profile.role === 'ADMIN' && <button onClick={() => navigate('/admin')}>ADMIN</button>}</nav>
         <button className="brand" onClick={() => navigate('/')} aria-label="NOMAD Nepal home">NOMAD<span>Nepal</span></button>
         <div className="header-actions">
           <button className="icon-button wishlist-button" onClick={() => setWishlistOpen(true)} aria-label={`Open wishlist with ${wishlist.length} ${wishlist.length === 1 ? 'item' : 'items'}`}><Heart /><b>{wishlist.length}</b></button>
           <button className="icon-button cart-button" onClick={() => setCartOpen(true)} aria-label="Cart"><ShoppingBag /><b>{cart.items.reduce((sum, item) => sum + item.quantity, 0)}</b></button>
-          <button className="icon-button logout-button" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut /></button>
+          <button className="icon-button logout-button" onClick={() => setLogoutConfirmOpen(true)} aria-label="Sign out" title="Sign out"><LogOut /></button>
         </div>
       </header>
       {profileError && <p className="auth-notice" role="alert">{profileError}</p>}
@@ -348,9 +398,10 @@ function App() {
         {isHomePage && <HomePage
           onShop={() => navigateTo('shop')}
           onStory={() => navigateTo('story')}
-          onCategory={(item) => { setCategory(item); navigate(`/shop?category=${encodeURIComponent(item)}`); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+          onCategory={(item) => { navigate(`/shop?category=${encodeURIComponent(item)}`); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
           categories={availableCategories}
           newArrivals={databaseProducts.filter((product) => product.badge === 'NEW').slice(0, 4)}
+          products={databaseProducts}
           newArrivalsError={productsError}
           onProduct={openProduct}
           wishlistIds={wishlistIds}
@@ -404,10 +455,20 @@ function App() {
 
       <AnimatePresence>{wishlistOpen && <><motion.div className="overlay" onClick={() => setWishlistOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} /><motion.aside className="cart-drawer wishlist-drawer" role="dialog" aria-modal="true" aria-label="Your wishlist" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'tween', duration: .32 }}>
         <div className="drawer-head"><h2>Wishlist <span>({wishlist.length})</span></h2><button onClick={() => setWishlistOpen(false)} aria-label="Close wishlist"><X /></button></div>
-        {wishlist.length === 0 ? <div className="empty-cart"><Heart /><h3>Your wishlist is empty</h3><p>Save pieces you love and find them here.</p><button onClick={() => setWishlistOpen(false)}>CONTINUE SHOPPING</button></div> : <div className="wishlist-items">{wishlist.map((product) => <article className="wishlist-item" key={product.id}>
-          <button type="button" className="wishlist-product" onClick={() => { setWishlistOpen(false); openProduct(product); }}><img src={product.image} alt={product.name} /><span><strong>{product.name}</strong><small>{formatNpr(product.price)}</small></span></button>
-          <button type="button" className="wishlist-remove" onClick={() => toggleWishlist(product)} aria-label={`Remove ${product.name} from wishlist`}><X /></button>
-        </article>)}</div>}
+        {wishlist.length === 0 ? <div className="empty-cart"><Heart /><h3>Your wishlist is empty</h3><p>Save pieces you love and find them here.</p><button onClick={() => setWishlistOpen(false)}>CONTINUE SHOPPING</button></div> : <div className="wishlist-items">{wishlist.map((product) => {
+          return <article className="wishlist-item" key={product.id}>
+            <button type="button" className="wishlist-product" onClick={() => { setWishlistOpen(false); openProduct(product); }}><img src={product.image} alt={product.name} /><span><strong>{product.name}</strong><small>{formatNpr(product.price)}</small></span></button>
+            <div className="wishlist-actions">
+              <button
+                type="button"
+                className="wishlist-add"
+                onClick={() => { setWishlistOpen(false); openProduct(product); }}
+                aria-label={`Choose options for ${product.name}`}
+              >SELECT OPTIONS <ShoppingBag /></button>
+              <button type="button" className="wishlist-remove" onClick={() => toggleWishlist(product)} aria-label={`Remove ${product.name} from wishlist`}><X /></button>
+            </div>
+          </article>;
+        })}</div>}
       </motion.aside></>}</AnimatePresence>
 
       <AnimatePresence>{checkoutOpen && <><motion.div className="overlay" onClick={() => setCheckoutOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} /><motion.aside className="checkout-drawer" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'tween', duration: .32 }}>
@@ -445,9 +506,18 @@ function App() {
             <p className="step">STEP 3 OF 3</p><h3>Payment method</h3>
             <div className="checkout-account-summary"><strong>{profile?.name}</strong><span>Account ID: {profile?.id}</span><span>{profile?.email} · {profile?.phone}</span><span>{deliveryAddress?.street}, Ward {deliveryAddress?.ward}, {deliveryAddress?.municipality}, {district}, {province}</span><button className="back-button" onClick={() => setCheckoutStep(2)}>EDIT DELIVERY</button></div>
             <div className="payment-options">{[{id:'khalti',name:'Khalti',text:'Pay securely with your Khalti wallet',mark:'K'},{id:'esewa',name:'eSewa',text:'Pay with your eSewa mobile wallet',mark:'e'},{id:'cod',name:'Cash on Delivery',text:'Pay when your order arrives',mark:'COD'}].map((option) => <button type="button" className={payment === option.id ? 'selected' : ''} onClick={() => setPayment(option.id)} key={option.id}><i className={`pay-mark ${option.id}`}>{option.mark}</i><span><strong>{option.name}</strong><small>{option.text}</small></span><b /></button>)}</div>
+            {payment !== 'cod' && <p className="payment-note">Online payment is not connected yet. The order will be saved as unpaid for the shop owner to follow up.</p>}
+            {profileError && <p className="form-error" role="alert">{profileError}</p>}
+          </section>}
+          {checkoutStep === 4 && orderConfirmation && <section className="order-confirmation">
+            <p className="step">ORDER RECEIVED</p><h3>Thank you, {profile?.name}</h3>
+            <p>Your order has been saved and sent to the shop owner.</p>
+            <div className="checkout-account-summary"><strong>Order {orderConfirmation.orderNumber}</strong><span>Order status: {orderConfirmation.status}</span><span>Payment status: {orderConfirmation.paymentStatus}</span><span>Total: {formatNpr(orderConfirmation.total)}</span></div>
+            {orderConfirmation.paymentStatus === 'UNPAID' && <p className="payment-note">Payment is still pending. The shop owner can see your items and delivery details in the admin dashboard.</p>}
+            <button type="button" className="checkout-button" onClick={() => { setCheckoutOpen(false); navigate('/'); }}>CONTINUE SHOPPING <ArrowRight /></button>
           </section>}
         </div>
-        <div className="checkout-summary"><div><span>Subtotal</span><strong>{formatNpr(subtotal)}</strong></div><div><span>Shipping · {district}</span><strong>{formatNpr(shipping)}</strong></div><div><span>VAT · 13%</span><strong>{formatNpr(Math.round(vat))}</strong></div><div className="total"><span>Total</span><strong>{formatNpr(Math.round(total))}</strong></div>{checkoutStep === 3 && <button className="checkout-button" onClick={() => alert('Order placement requires the secure server integration for accounts and payment verification.')}>PLACE ORDER <ArrowRight /></button>}</div>
+        {checkoutStep !== 4 && <div className="checkout-summary"><div><span>Subtotal</span><strong>{formatNpr(subtotal)}</strong></div><div><span>Shipping · {district}</span><strong>{formatNpr(shipping)}</strong></div><div><span>VAT · 13%</span><strong>{formatNpr(Math.round(vat))}</strong></div><div className="total"><span>Total</span><strong>{formatNpr(Math.round(total))}</strong></div>{checkoutStep === 3 && <button className="checkout-button" onClick={() => void placeOrder()} disabled={orderSubmitting}>{orderSubmitting ? 'SAVING ORDER…' : 'PLACE ORDER'} {!orderSubmitting && <ArrowRight />}</button>}</div>}
       </motion.aside></>}</AnimatePresence>
 
       <AnimatePresence>{selectedProduct && <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSelectedProduct(null)}>
@@ -459,14 +529,19 @@ function App() {
           </div>
           <div>
             <p>{selectedProduct.category}</p><h2>{selectedProduct.name}</h2><strong>{formatNpr(selectedProduct.price)}</strong><p className="modal-copy">{selectedProduct.story}</p>
-            {selectedProduct.sizes && <fieldset className="variant-group"><legend>Size <span>{selectedSize}</span></legend><div className="sizes">{selectedProduct.sizes.map((size) => <button type="button" className={selectedSize === size ? 'selected' : ''} aria-pressed={selectedSize === size} onClick={() => setSelectedSize(size)} key={size}>{size}</button>)}</div></fieldset>}
+            {selectedProduct.features.length > 0 && <ul className="product-features" aria-label="Product features">{selectedProduct.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>}
+            {selectedProduct.sizes && <fieldset className="variant-group"><legend>Size <span>{selectedSize}</span></legend><div className="sizes">{selectedProduct.sizes.map((size) => {
+              const quantity = selectedColorVariant?.stockBySize?.find((stock) => stock.size === size)?.quantity ?? 0;
+              return <button type="button" className={`${selectedSize === size ? 'selected' : ''}${quantity < 1 ? ' out-of-stock' : ''}`} aria-pressed={selectedSize === size} aria-label={`${size}${quantity < 1 ? ', out of stock' : `, ${quantity} in stock`}`} onClick={() => setSelectedSize(size)} key={size}>{size}</button>;
+            })}</div></fieldset>}
             {selectedProduct.colorVariants.length > 0 && <fieldset className="variant-group">
               <legend>Colour <span>{selectedColorVariant?.name ?? ''}</span></legend>
               <div className="colour-options">{selectedProduct.colorVariants.map((variant) => (
-                <button type="button" className={selectedColour === variant.hex ? 'selected' : ''} aria-label={`Select ${variant.name}`} aria-pressed={selectedColour === variant.hex} title={variant.name} onClick={() => setSelectedColour(variant.hex)} key={variant.hex}><i style={{ backgroundColor: variant.hex }} /></button>
+                <button type="button" className={`${selectedColour === variant.hex ? 'selected' : ''}${!variant.stockBySize?.some((stock) => stock.quantity > 0) ? ' out-of-stock' : ''}`} aria-label={`Select ${variant.name}${!variant.stockBySize?.some((stock) => stock.quantity > 0) ? ', out of stock' : ''}`} aria-pressed={selectedColour === variant.hex} title={variant.name} onClick={() => setSelectedColour(variant.hex)} key={variant.hex}><i style={{ backgroundColor: variant.hex }} /></button>
               ))}</div>
             </fieldset>}
-            <button className="checkout-button" disabled={Boolean(selectedProduct.sizes?.length) && !selectedSize} onClick={() => {
+            <p className={`stock-message${selectedVariantIsOutOfStock ? ' out-of-stock' : ''}`} aria-live="polite">{selectedVariantIsOutOfStock ? 'OUT OF STOCK' : `${selectedStockQuantity} in stock`}</p>
+            <button className="checkout-button" disabled={selectedVariantIsOutOfStock || (Boolean(selectedProduct.sizes?.length) && !selectedSize)} onClick={() => {
               const colourName = selectedColorVariant?.name ?? selectedColour;
               cart.add({
                 ...selectedProduct,
@@ -479,7 +554,19 @@ function App() {
         </motion.div>
       </motion.div>}</AnimatePresence>
 
-      <AnimatePresence>{menuOpen && <motion.aside className="mobile-nav" initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}><button onClick={() => setMenuOpen(false)}><X /></button><button onClick={navigateHome}>HOME</button><button onClick={() => navigateTo('shop')}>SHOP</button><button onClick={() => navigateTo('contact')}>CONTACT</button>{profile.role === 'ADMIN' && <button onClick={() => { setMenuOpen(false); navigate('/admin'); }}>ADMIN</button>}</motion.aside>}</AnimatePresence>
+      <AnimatePresence>{logoutConfirmOpen && <motion.div className="modal-backdrop logout-confirm-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setLogoutConfirmOpen(false)}>
+        <motion.div className="logout-confirm" role="dialog" aria-modal="true" aria-labelledby="logout-title" initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 20, opacity: 0 }} onClick={(event) => event.stopPropagation()}>
+          <p>SIGN OUT</p>
+          <h2 id="logout-title">Do you want to sign out?</h2>
+          <span>You can sign back in using your username and password.</span>
+          <div className="logout-confirm-actions">
+            <button type="button" className="logout-back-button" onClick={() => setLogoutConfirmOpen(false)}>BACK</button>
+            <button type="button" className="logout-confirm-button" onClick={signOut}>LOG OUT</button>
+          </div>
+        </motion.div>
+      </motion.div>}</AnimatePresence>
+
+      <AnimatePresence>{menuOpen && <motion.aside className="mobile-nav" initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}><button onClick={() => setMenuOpen(false)}><X /></button><button onClick={navigateHome}>HOME</button><button onClick={() => navigateTo('story')}>STORY</button><button onClick={() => navigateTo('contact')}>CONTACT</button>{profile.role === 'ADMIN' && <button onClick={() => { setMenuOpen(false); navigate('/admin'); }}>ADMIN</button>}</motion.aside>}</AnimatePresence>
     </div>
   );
 }

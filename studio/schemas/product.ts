@@ -1,5 +1,30 @@
 import { defineField, defineType } from 'sanity';
 
+export const productStockLevel = defineType({
+  name: 'productStockLevel',
+  title: 'Size stock',
+  type: 'object',
+  fields: [
+    defineField({
+      name: 'size',
+      title: 'Size',
+      type: 'string',
+      validation: (rule) => rule.required().max(30)
+    }),
+    defineField({
+      name: 'quantity',
+      title: 'Quantity in stock',
+      type: 'number',
+      initialValue: 0,
+      validation: (rule) => rule.required().integer().min(0)
+    })
+  ],
+  preview: {
+    select: { title: 'size', subtitle: 'quantity' },
+    prepare: ({ title, subtitle }) => ({ title, subtitle: `${subtitle ?? 0} in stock` })
+  }
+});
+
 export const productColorVariant = defineType({
   name: 'productColorVariant',
   title: 'Colour variant',
@@ -23,6 +48,14 @@ export const productColorVariant = defineType({
       type: 'image',
       options: { hotspot: true },
       validation: (rule) => rule.required()
+    }),
+    defineField({
+      name: 'stockBySize',
+      title: 'Stock by size',
+      description: 'Add one row for every available product size (use "One size" for one-size products). Set quantities to zero when sold out.',
+      type: 'array',
+      of: [{ type: 'productStockLevel' }],
+      validation: (rule) => rule.unique((entry) => entry.size).warning('Each size should have one stock row.')
     })
   ],
   preview: {
@@ -115,6 +148,14 @@ export const product = defineType({
       type: 'array',
       of: [{ type: 'productColorVariant' }],
       validation: (rule) => rule.max(12)
+    }),
+    defineField({
+      name: 'features',
+      title: 'Product features',
+      description: 'Add useful details such as fabric, fit, closure, care, and key design features.',
+      type: 'array',
+      of: [{ type: 'string', validation: (rule) => rule.required().max(100) }],
+      validation: (rule) => rule.required().min(2).max(8).warning('Add at least two product features for a complete listing.')
     }),
     defineField({
       name: 'sizes',

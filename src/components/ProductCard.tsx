@@ -17,6 +17,9 @@ function ProductCard({ product, onProduct, isWishlisted, onToggleWishlist, delay
   const selectedVariant = product.colorVariants.find((variant) => variant.hex === selectedHex);
   const selectedImage = selectedVariant?.image ?? product.image;
   const hasVariantImage = Boolean(selectedVariant?.image);
+  const isOutOfStock = product.colorVariants.every((variant) =>
+    !variant.stockBySize?.some((stock) => stock.quantity > 0)
+  );
 
   const openProduct = () => onProduct(product, selectedVariant);
 
@@ -30,6 +33,7 @@ function ProductCard({ product, onProduct, isWishlisted, onToggleWishlist, delay
     >
       <div className={`product-image${hasVariantImage ? ' has-variant-image' : ''}`} onClick={openProduct}>
         {product.badge && <span className="badge">{product.badge}</span>}
+        {isOutOfStock && <span className="stock-badge">OUT OF STOCK</span>}
         <button
           type="button"
           className={`wish${isWishlisted ? ' active' : ''}`}
@@ -40,8 +44,8 @@ function ProductCard({ product, onProduct, isWishlisted, onToggleWishlist, delay
         <img className="primary" src={selectedImage} alt={product.name} />
         {!hasVariantImage && <span className="color-tint" style={{ backgroundColor: selectedVariant?.hex }} aria-hidden="true" />}
         {!hasVariantImage && <img className="secondary" src={product.hoverImage} alt="" />}
-        <button className="quick-add" onClick={(event) => { event.stopPropagation(); openProduct(); }}>
-          QUICK ADD <Plus />
+        <button className="quick-add" disabled={isOutOfStock} onClick={(event) => { event.stopPropagation(); openProduct(); }}>
+          {isOutOfStock ? 'OUT OF STOCK' : <>QUICK ADD <Plus /></>}
         </button>
       </div>
       <div className="product-info">
@@ -50,7 +54,7 @@ function ProductCard({ product, onProduct, isWishlisted, onToggleWishlist, delay
           {product.colorVariants.map((variant) => (
             <button
               type="button"
-              className={selectedHex === variant.hex ? 'selected' : ''}
+              className={`${selectedHex === variant.hex ? 'selected' : ''}${!variant.stockBySize?.some((stock) => stock.quantity > 0) ? ' out-of-stock' : ''}`}
               aria-label={`Show ${variant.name}`}
               aria-pressed={selectedHex === variant.hex}
               title={variant.name}
@@ -62,7 +66,7 @@ function ProductCard({ product, onProduct, isWishlisted, onToggleWishlist, delay
           ))}
         </div>}
       </div>
-      {selectedVariant && <span className="sr-only" aria-live="polite">Showing {selectedVariant.name}</span>}
+      {selectedVariant && <span className="sr-only" aria-live="polite">{selectedVariant.name}, {selectedVariant.stockBySize?.reduce((total, stock) => total + stock.quantity, 0) ?? 0} in stock</span>}
     </motion.article>
   );
 }
