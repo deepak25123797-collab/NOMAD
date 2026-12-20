@@ -1,119 +1,114 @@
 # NOMAD Nepal
 
-React + Vite storefront with a PostgreSQL-backed account API. Checkout requires a profile and saved Nepal delivery address before payment methods are shown.
+Online clothing shop for Nepal. React storefront, Sanity for products and website text, PostgreSQL for accounts and orders.
 
-The storefront page components live in `src/pages/` (`HomePage.tsx`, `StoryPage.tsx`, and `ContactPage.tsx`); shared navigation, catalog, and checkout UI are in `src/App.tsx`. Product content is managed in the separate Sanity project **NOMAD Clothing** (`mivmcb1n`) in the NOMAD organization (`osfkptala`), not in Flatter.
+| What | Where it is kept |
+| --- | --- |
+| Items, prices, photos, stock, website text | Sanity project `mivmcb1n`, dataset `production` |
+| Accounts, addresses, orders | PostgreSQL (Neon free tier) |
 
-## Sanity content management
+## Running the shop (owner)
 
-The standalone Studio lives in `studio/`. Sanity editors sign in there to manage product names, prices, categories, stories, photos, colours, sizes, arrival visibility, and shop availability. Each colour has **Stock by size** rows: add a row for every size (use `One size` for one-size products) and set its available quantity. The storefront displays unavailable sizes and out-of-stock products; a confirmed order atomically decrements the matching colour/size quantity in Sanity. Keep stock rows up to date when changing a product's sizes or colours. Existing products without stock rows are treated as out of stock until an editor adds their quantities. The Studio also manages editable website copy and images, including the story and shop headings. Product categories and filters are derived from published Sanity products. The landing page is `/`, and `/shop` shows all active products; `/new-arrivals` shows active products marked as new.
+The shop opens on the sign-in page, for customers and admins alike. An admin account goes straight to `/admin`; a customer account goes to the shop.
 
-The application admin dashboard at `/admin` is for customer orders only. Product and website-content editing belongs to Sanity editors, who can open `/studio` directly and sign in with their Sanity account. Sanity authentication and project roles control editing; the store username/password does not authenticate with Sanity. Add only trusted editors to the NOMAD Sanity project, and assign the least-privileged Sanity role they need.
+- **Orders**: new orders arrive under New. Confirm, then mark delivered. Delivered and cancelled orders have their own tabs. You can also cancel or delete an order.
+- **Items**: everything sorted by section. Type how many you have of each size, add or edit an item, hide it, or delete it.
+- **Customers**: everyone with an account. When someone presses "Forgot your password?" on the sign-in page, a number appears beside Customers. Press **New password** next to their name, then **Send on WhatsApp**. Only send it to the number on the account, even if someone asks from another number. You see the password once, and the old one stops working.
+- **Website**: front page, story, contact details, social links, returns text.
 
-Install dependencies in both the storefront and Studio, then start the Studio:
+Good to know:
+
+- **No stock number means sold out.** A new item cannot be bought until you enter how many you have.
+- To start a new section, type its name at the top of **Items** and press **Add section**. It shows in the shop once it has an item. An empty section has a **Remove** button; a section with items cannot be removed until they are moved or deleted.
+- Cancelling an order puts its stock back. So does deleting an order that was not yet delivered or cancelled.
+- For eSewa and Khalti, add **your own QR code**: open it in the wallet app, take a screenshot, and upload it under Admin, Website, Online payment. The shop reads the code and shows customers the same one. Until then customers only see your number. The wallets refuse QR codes that other websites make.
+- Customers pay you directly and write the order number in the remarks. **The shop cannot see your wallet**, so check that the money arrived, then press **Mark as paid** on the order.
+
+- Clothes need **at least 2 sizes**. Bags, accessories and sections you added can be one size.
+- Each colour has its own photo and its own stock. Shoppers see the photo of the colour they pick.
+
+### The same in Sanity Studio
+
+Sanity Studio at `/studio` edits the same content. It uses a Sanity login, not the shop login. To put an item in stock:
+
+1. Open the item and tick the sizes under **Sizes you sell**.
+2. Under **Colours, photos and stock**, open a colour or add one. Older items show a **Set up colour and stock** button first.
+3. Add the photo of the item in that colour, and type how many you have of each size.
+4. Press **Publish**. It will not publish while a size or a colour photo is missing.
+
+To change the categories, open **Products**: **+** at the top adds one, the pencil renames it (on its items too), and the bin removes it. A category that items still use cannot be removed. The list saves straight away and is the same one Admin uses. Inside an item you only choose a category. **Search words** are extra words buyers can find the item by.
+
+Publish soon after changing stock. A draft keeps the numbers from when you started, so publishing an old one can undo orders placed since.
+
+## How customers order
+
+1. Sign in, or create an account. Nothing else in the shop opens without one, and the server refuses orders without one.
+2. Tap + on an item and pick a size (or open the item), then Order now.
+3. The first time, choose the district and type the street. Name and mobile come from the account. After that the address is remembered and there is nothing to type.
+4. Cash on delivery is chosen by default.
+5. They can cancel from the order page until the shop confirms. `/track` also finds an order by order number plus mobile number, which covers orders placed before accounts were required.
+
+Delivery is Rs. 150 in Kathmandu Valley, Rs. 250 elsewhere, and free from Rs. 5,000. 13% VAT is added at checkout.
+
+## Setup (developer)
+
+Needs Node.js 20+ and a PostgreSQL database.
 
 ```sh
 npm install
 npm install --prefix studio
-npm run studio:dev
 ```
 
-Open the Studio URL shown in the terminal (normally `http://localhost:3333/studio`) and sign in with your Sanity account. Start the storefront and API with `npm run dev`. Public product reads use the public `production` dataset. The API needs a server-only Sanity API token with read and write access to decrement inventory on orders; set `SANITY_API_TOKEN` in `.env.local` and in the production API environment. Never expose this token through a `VITE_` variable, source control, or client code. If Sanity prompts for CORS configuration, add your storefront origin (for local development, `http://localhost:5173`) with credentials disabled.
+Copy `.env.example` to `.env.local` and fill in:
 
-The storefront is configured for Sanity project `mivmcb1n` and dataset `production`. These can be overridden with `VITE_SANITY_PROJECT_ID` and `VITE_SANITY_DATASET` in `.env.local`.
+- `DATABASE_URL`: your Neon connection string.
+- `AUTH_SECRET`: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
+- `SANITY_API_TOKEN`: [sanity.io/manage](https://www.sanity.io/manage), your project, API, Tokens, with Editor permission. **Without it, orders and the admin Items and Website pages do not work.**
 
-## Requirements
+Never commit these or give them a `VITE_` prefix.
 
-- Node.js 20+
-- PostgreSQL (local or hosted, such as Neon) for customer accounts and delivery addresses
-- Sanity account for product content management
+```sh
+npm run db:generate
+npm run db:deploy
+npm run dev
+```
 
-## Local setup
+The shop runs at `http://localhost:5173` and the API on port 3001. Register in the shop, then make yourself admin:
 
-1. Install dependencies:
+```sh
+npm run admin:promote -- your@email.com
+```
 
-   ```sh
-   npm install
-   ```
+| Command | Does |
+| --- | --- |
+| `npm run dev` | Shop and API |
+| `npm run studio:dev` | Sanity Studio at `http://localhost:3333/studio` |
+| `npm run build` | Type-check and build the shop and API |
+| `npm run lint` | Lint |
+| `npm run db:migrate` | Create a migration after changing `prisma/schema.prisma` |
 
-2. Copy `.env.example` to `.env.local` and set `DATABASE_URL` to your PostgreSQL connection string. Generate a private session secret with at least 32 characters for `AUTH_SECRET` (for example, `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`). The API loads `.env.local` and Prisma CLI reads `.env`; never put either value in a `VITE_` variable or commit real credentials.
+## Changing things in the code
 
-3. Generate the Prisma client and apply the database migration:
+| To change | Edit |
+| --- | --- |
+| Section order and the starting sections | `SECTIONS` in `src/lib/sections.ts` and `productGroups` in `server/catalog.ts`. Day to day, sections are added in Admin or Studio (Sanity document `shopCategories`) |
+| Sizes offered in Studio | `productSizes` in `studio/schemas/options.ts` |
+| Minimum number of sizes | `MIN_SIZES` in `studio/schemas/options.ts` and `server/catalog.ts` |
+| Delivery prices and VAT | `src/lib/pricing.ts` (what shoppers see) **and** the matching lines in `server/orders.ts` (what is charged). Keep both the same |
+| Colours and fonts | `@theme` in `src/index.css` |
+| Page layout | `src/App.css`, `src/pages/admin/admin.css` |
+| Pages and addresses | `src/App.tsx`, `src/pages/` |
+| Order rules | `server/orders.ts`; stock in `server/inventory.ts` |
 
-   ```sh
-   npm run db:generate
-   npm run db:migrate
-   ```
+**Add a website text:** add the field to `src/sanity/settings.ts` (type and query), the settings list in `server/catalog.ts`, the form in `src/pages/admin/AdminWebsite.tsx`, and `studio/schemas/siteSettings.ts`. Then use `settings.yourField` in a page.
 
-4. Start the Vite website and account API together:
+## Accounts and security
 
-   ```sh
-   npm run dev
-   ```
+- Passwords are hashed with bcrypt (cost 12). Only the hash is stored. Signing in hashes what was typed and compares it, so the password can never be read back.
+- People sign in with their username or email. Capitals do not matter.
+- A forgotten customer password is replaced from Admin, Customers (`server/customers.ts`). Admin accounts cannot be reset from the website: make a new account in the shop and run `npm run admin:promote` with its email.
+- The session is a seven-day HTTP-only cookie, Secure in production. Changing the password signs out every other device. Admin rights are checked in the database on every admin request.
+- The server works out prices, totals and stock itself and ignores any sent by the browser.
+- Sign-in, ordering and order lookup are rate limited.
 
-   Vite runs on `http://localhost:5173` and proxies `/api` requests to the API on port `3001`.
-
-5. Build and type-check the frontend and API:
-
-   ```sh
-   npm run build
-   ```
-
-If sign-in shows that the account service is unavailable, check that PostgreSQL is reachable, `.env.local` contains a valid `DATABASE_URL` and `AUTH_SECRET`, the migration completed, and both dev processes are running. A login attempt cannot succeed until an account has first been registered.
-
-## Zero-cost deployment
-
-- `render.yaml` uses Render's free web-service tier. It builds the storefront, API, and Sanity Studio, applies database migrations before deploy, and serves everything from one HTTPS origin.
-- The blueprint does not create a paid database. Create a Neon PostgreSQL project on its free tier, copy the pooled connection string, and set `DATABASE_URL` in the Render dashboard. Keep `sslmode=require` in the connection string.
-- Render generates `AUTH_SECRET`. Set `APP_ORIGIN` automatically from the service host when deploying the blueprint.
-- Free Render services can sleep after inactivity, and the free database and CMS usage limits must remain within the provider's current free-tier limits.
-- After deploy, add the Render URL to Sanity CORS and register the admin account on the deployed site. Use the Render service Shell to run `npm run admin:promote -- <registered-email>`; do not put account passwords in source code or deployment configuration.
-- Customers and admins use the same external PostgreSQL database from every device. The Sanity Studio is available to authorized editors at `/studio`; Sanity's free product tier is used for content.
-
-See `DEPLOY_CHECKLIST.md` for the deployment sequence.
-
-## Accounts and password security
-
-- The storefront requires sign-in or account creation before browsing, and checks the existing server session on page load through `/api/auth/me`.
-- Registration and sign-in happen on the server at `/api/auth/register` and `/api/auth/login`.
-- Registration asks users to confirm their password; the browser checks that both entries match before sending the password once to the API.
-- Registration validates inputs on the server and stores full name, unique username, normalized email, phone, and role in PostgreSQL. Passwords are hashed once with bcrypt cost 12 and only `passwordHash` is stored; the original password cannot be decoded or recovered.
-- Sign-in uses the exact username and password. Username matching is case-sensitive, and letters entered in the wrong case are rejected. The server loads the stored hash and verifies the submitted password with `bcrypt.compare`; passwords are not decrypted because bcrypt is a one-way password hash. When the email is not found, the API performs a dummy bcrypt comparison and returns the same `Invalid email or password` response.
-- The browser never receives the password hash or password. Neon PostgreSQL provides the free hosted database used for account and address storage. Successful authentication creates a seven-day, HTTP-only, SameSite=Lax session cookie; it is marked Secure in production.
-- Sign-in requests are rate limited. API payloads are validated with Zod, and mutations reject unexpected request origins.
-- Delivery addresses are associated with the authenticated account and saved in PostgreSQL.
-- Signed-in shoppers can open the person icon in the storefront header to edit their name, username, email, phone, and optionally password. Every profile update requires the current password; password changes are bcrypt-hashed, and the session is refreshed after a successful update.
-
-For production, deploy the API behind the same site origin (or a reverse proxy for `/api`) so the HTTP-only session cookie remains same-site. Set `APP_ORIGIN` to the exact storefront origin, configure HTTPS, and set `NODE_ENV=production`. Run `npm run db:deploy` as the deployment migration step.
-
-## Admin dashboard
-
-- Sign in with an administrator account and open `/admin` to review customer orders. The application admin has no account-management or product-editing controls.
-- New orders appear in **Customer orders** with the order number, customer contact details, delivery address, item names/options/quantities, amount breakdown, chosen payment method, and current payment/order status. Use **Refresh orders** to fetch the latest submissions.
-- Orders are created only by the authenticated `/api/orders` endpoint. It verifies active products, prices, variant options, and stock from Sanity, calculates subtotal/shipping/VAT on the server, atomically decrements the selected size/colour stock, and saves item and address snapshots to PostgreSQL. Browser-sent product prices and totals are ignored.
-- The current Khalti/eSewa selection is recorded as **UNPAID** until server-side gateway initiation and callback verification are integrated. Cash on Delivery is recorded as **COD_PENDING**. An unpaid online order is visible to the owner, but is not proof of payment.
-- New products and variants need stock rows in Sanity before they can be ordered. The store treats missing stock rows as zero stock.
-- Start Studio locally with `npm run studio:dev`; its local URL is normally `http://localhost:3333/studio`. Sanity editors sign in there separately from the store admin account.
-- Register the admin account through the normal sign-up form, then grant its role with `npm run admin:promote -- <registered-email>`. This command requires `DATABASE_URL` and never accepts or stores a password.
-- Order data is served only by `/api/admin/orders`, which checks the account's current database role on every request.
-
-## Database
-
-The Prisma schema is in `prisma/schema.prisma`. It defines:
-
-- `User`: account identity, unique normalized email, bcrypt password hash, phone, and role.
-- `Address`: a user's Nepal province, district, municipality, ward, street/tole, and optional landmark/postal code.
-- `Order`: customer, payment and fulfillment status, calculated NPR totals, and a delivery-address snapshot.
-- `OrderItem`: immutable product title, variant, image and price snapshots so later catalog edits do not change existing orders.
-
-Related migrations: `prisma/migrations/20261209153500_init_accounts/migration.sql`, `prisma/migrations/20261215131500_add_username/migration.sql`, and `prisma/migrations/20261216173000_add_orders/migration.sql`.
-
-## Checkout flow
-
-1. New customers register; returning customers sign in.
-2. The account API verifies the account and sets its session cookie.
-3. The customer enters a delivery address; it is saved against the authenticated user.
-4. Checkout displays payment selection. When placed, the server saves an order and price/address/item snapshots to PostgreSQL.
-5. The order appears under **Admin → Customer orders** for fulfillment.
-
-Online gateway checkout is not yet integrated, so Khalti/eSewa selections create orders that remain unpaid; do not treat selecting an online payment option as proof of payment.
+Deploying: see `DEPLOY_CHECKLIST.md`.

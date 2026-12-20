@@ -34,17 +34,19 @@ enum PaymentStatus {
 }
 
 model User {
-  id           String    @id @default(cuid())
-  name         String
-  username     String    @unique
-  email        String    @unique
-  passwordHash String
-  phone        String
-  role         UserRole  @default(CUSTOMER)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  addresses    Address[]
-  orders       Order[]
+  id                   String    @id @default(cuid())
+  name                 String
+  username             String    @unique
+  email                String    @unique
+  passwordHash         String
+  phone                String
+  role                 UserRole  @default(CUSTOMER)
+  /// When this customer said they forgot their password. Cleared once they have a new one.
+  passwordResetAskedAt DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  addresses            Address[]
+  orders               Order[]
 
   @@index([createdAt])
 }
@@ -53,7 +55,7 @@ model Order {
   id              String        @id @default(cuid())
   orderNumber     String        @unique
   idempotencyKey  String        @unique
-  userId          String
+  userId          String?
   status          OrderStatus   @default(PENDING)
   paymentMethod   PaymentMethod
   paymentStatus   PaymentStatus @default(UNPAID)
@@ -67,7 +69,7 @@ model Order {
   shippingAddress Json
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
-  user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user            User?         @relation(fields: [userId], references: [id], onDelete: Restrict)
   items           OrderItem[]
 
   @@index([userId, createdAt])

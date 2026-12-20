@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useState } from 'react';
+import ConfirmDialog from '../../components/ConfirmDialog';
+import Photo from '../../components/Photo';
+import { Plate, StatusTag } from '../../components/Plate';
+import { optionLabel, paymentLabel, streetLine } from '../../data';
+import type { Order, OrderStatus } from '../../data';
+import { api, errorMessage } from '../../lib/api';
+import { formatNpr } from '../../lib/pricing';
+
+type AdminOrder = Order & { user: { id: string; name: string; email: string } | null };
+
+const TABS: Array<{ id: string; label: string; statuses: OrderStatus[]; empty: string }> = [
+  { id: 'new', label: 'New', statuses: ['PENDING'], empty: 'No new orders. They appear here as soon as someone orders.' },
+  { id: 'confirmed', label: 'To deliver', statuses: ['CONFIRMED', 'SHIPPED'], empty: 'Nothing waiting to be delivered. Confirm a new order and it moves here.' },
+  { id: 'delivered', label: 'Delivered', statuses: ['DELIVERED'], empty: 'No delivered orders yet.' },
+  { id: 'cancelled', label: 'Cancelled', statuses: ['CANCELLED'], empty: 'No cancelled orders.' }
+];
+const STOCK_WARNING = 'The stock could not be put back for every item. Check the numbers under Items.';
+
+function AdminOrders() {
+  const [orders, setOrders] = useState<AdminOrder[] | null>(null);
+  const [tab, setTab] = useState('new');
+  const [search, setSearch] = useState('');
+  const [notice, setNotice] = useState({ text: '', isError: false });
+  const [busyId, setBusyId] = useState('');
+  const [asking, setAsking] = useState<{ order: AdminOrder; action: 'cancel' | 'delete' } | null>(null);
+
+  const load = useCallback(() => api<{ orders: AdminOrder[] }>('GET', '/admin/orders')
+    .then((result) => setOrders(result.orders))
+    .catch((error: unknown) => setNotice({ text: errorMessage(error), isError: true })), []);
+
+  // New orders show up on their own: every minute, and whenever this tab is opened again.
+  useEffect(() => {
+    void load();
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    const timer = setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [load]);
+
+  const setStatus = async (order: AdminOrder, status: 'CONFIRMED' | 'DELIVERED' | 'CANCELLED') => {
+    const result = await api<{ stockReturned: boolean }>('PATCH', `/admin/orders/${order.id}`, { status });
+    setOrders((current) => current?.map((item) => item.id === order.id ? { ...item, status } : item) ?? null);
+    const done = { CONFIRMED: 'confirmed. It is now under To deliver.', DELIVERED: 'marked as delivered.', CANCELLED: 'cancelled.' }[status];
+    setNotice({ text: `${order.orderNumber} ${done}${result.stockReturned ? '' : ` ${STOCK_WARNING}`}`, isError: !result.stockReturned });
+  };
+  const setPaid = async (order: AdminOrder, paid: boolean) => {
+    setBusyId(order.id);
+    try {
+      await api('PATCH', `/admin/orders/${order.id}`, { paid });
+      setOrders((current) => current?.map((item) => item.id === order.id ? { ...item, paymentStatus: paid ? 'PAID' : 'UNPAID' } : item) ?? null);
+      setNotice({ text: `${order.orderNumber} marked as ${paid ? 'paid' : 'not paid'}.`, isError: false });
+    } catch (error) {
+      setNotice({ text: errorMessage(error), isError: true });
+    } finally {
+      setBusyId('');
+    }
+  };
+  const advance = async (order: AdminOrder, status: 'CONFIRMED' | 'DELIVERED') => {
+    setBusyId(order.id);
+    try {
+      await setStatus(order, status);
+    } catch (error) {
+      setNotice({ text: errorMessage(error), isError: true });
+      void load();
+    } finally {
+      setBusyId('');
+    }
+  };
+  const remove = async (order: AdminOrder) => {
+    const result = await api<{ stockReturned: boolean }>('DELETE', `/admin/orders/${order.id}`);
+    setOrders((current) => current?.filter(({ id }) => id !== order.id) ?? null);
+    setNotice({ text: `${order.orderNumber} deleted.${result.stockReturned ? '' : ` ${STOCK_WARNING}`}`, isError: !result.stockReturned });
+  };
+
+  const query = search.trim().toLowerCase();
+  const current = TABS.find(({ id }) => id === tab)!;
+  const shown = (orders ?? []).filter((order) => query
+    ? [order.orderNumber, order.shippingAddress.fullName, order.shippingAddress.phone, order.user?.email ?? ''].some((value) => value.toLowerCase().includes(query))
+    : current.statuses.includes(order.status));
+
+  return (
+    <>
+      <div className="admin-title">
+        <h1>Orders</h1>
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find by name, phone or order number" aria-label="Find an order" />
+        <button type="button" className="button button-line" onClick={() => void load()}>Refresh</button>
+      </div>
+      <div className="admin-tabs" role="group" aria-label="Order status">
+        {TABS.map(({ id, label, statuses }) => (
+          <button type="button" key={id} aria-pressed={!query && id === tab} onClick={() => { setTab(id); setSearch(''); }}>
+            {label} <b>{orders?.filter(({ status }) => statuses.includes(status)).length ?? ''}</b>
+          </button>
+        ))}
+      </div>
+      {notice.text && <p className={notice.isError ? 'error' : 'success'} role="status">{notice.text}</p>}
+      {!orders && !notice.isError && <p>Loading orders…</p>}
+      {orders && shown.length === 0 && <p className="admin-empty">{query ? 'No order matches that.' : current.empty}</p>}
+
+      <ul className="slips">
+        {shown.map((order) => {
+          const address = order.shippingAddress;
+          const isWallet = order.paymentMethod === 'ESEWA' || order.paymentMethod === 'KHALTI';
+          const isOpen = order.status !== 'DELIVERED' && order.status !== 'CANCELLED';
+          return (
+            <li className="slip" key={order.id}>
+              <div className="slip-head">
+                <Plate>{order.orderNumber}</Plate>
+                <StatusTag status={order.status} />
+                <time dateTime={order.createdAt}>{new Date(order.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })}</time>
+              </div>
+              <address>
+                <strong>{address.fullName}</strong>
+                <a href={`tel:${address.phone.replace(/[^\d+]/g, '')}`}>{address.phone}</a>
+                <span>{streetLine(address)}, {address.municipality}</span>
+                <span>{order.district}, {order.province}</span>
+                {address.landmark && <span>Near {address.landmark}</span>}
+                <small>{order.user ? `Account: ${order.user.email}` : 'Ordered without an account'}</small>
+              </address>
+              <ul className="slip-items">
+                {order.items.map((item) => (
+                  <li key={item.id}>
+                    <Photo src={item.imageSnapshot} alt="" sizes="56px" />
+                    <span><strong>{item.quantity} × {item.titleSnapshot}</strong>{optionLabel(item.sizeSnapshot, item.colourSnapshot)}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="slip-money">
+                <strong>{formatNpr(order.total)}</strong>
+                <span className={isWallet ? order.paymentStatus === 'PAID' ? 'success' : 'error' : undefined}>{paymentLabel(order)}</span>
+                {isWallet && order.paymentStatus !== 'PAID' && order.status !== 'CANCELLED' && <small>Look for {order.orderNumber} in your wallet app before marking it paid.</small>}
+                {isWallet && order.paymentStatus === 'PAID' && order.status === 'CANCELLED' && <small>Cancelled after paying. Return the money to the customer.</small>}
+                {isWallet && (order.paymentStatus === 'PAID' || order.status !== 'CANCELLED') && <button type="button" className="text-button" disabled={busyId === order.id} onClick={() => void setPaid(order, order.paymentStatus !== 'PAID')}>{order.paymentStatus === 'PAID' ? 'Mark as not paid' : 'Mark as paid'}</button>}
+                <small>Items {formatNpr(order.subtotal)}, delivery {formatNpr(order.shipping)}, VAT {formatNpr(order.tax)}</small>
+              </div>
+              <div className="slip-actions">
+                {order.status === 'PENDING' && <button type="button" className="button button-red" disabled={busyId === order.id} onClick={() => void advance(order, 'CONFIRMED')}>Confirm order</button>}
+                {['CONFIRMED', 'SHIPPED'].includes(order.status) && <button type="button" className="button button-red" disabled={busyId === order.id} onClick={() => void advance(order, 'DELIVERED')}>Mark delivered</button>}
+                {isOpen && <button type="button" className="button button-line" onClick={() => setAsking({ order, action: 'cancel' })}>Cancel order</button>}
+                <button type="button" className="text-button" onClick={() => setAsking({ order, action: 'delete' })}>Delete</button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {asking?.action === 'cancel' && <ConfirmDialog
+        title={`Cancel ${asking.order.orderNumber}?`}
+        body="The customer sees it as cancelled and the items go back into stock."
+        action="Cancel order" keep="Keep order"
+        onConfirm={() => setStatus(asking.order, 'CANCELLED')}
+        onClose={() => setAsking(null)}
+      />}
+      {asking?.action === 'delete' && <ConfirmDialog
+        title={`Delete ${asking.order.orderNumber} for good?`}
+        body={asking.order.status === 'DELIVERED'
+          ? 'This removes your record of the sale. It cannot be brought back.'
+          : asking.order.status === 'CANCELLED'
+            ? 'The order disappears for you and the customer. It cannot be brought back.'
+            : 'The order disappears for you and the customer, and the items go back into stock. It cannot be brought back.'}
+        action="Delete order" keep="Keep order"
+        onConfirm={() => remove(asking.order)}
+        onClose={() => setAsking(null)}
+      />}
+    </>
+  );
+}
+
+export default AdminOrders;

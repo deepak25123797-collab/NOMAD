@@ -1,93 +1,27 @@
-export type SanitySiteSettings = {
-  announcement?: string;
-  announcementCta?: string;
-  homeHeroEyebrow?: string;
-  homeHeroTitle?: string;
-  homeHeroCta?: string;
-  homeHeroImageAlt?: string;
-  homeHeroImage?: string;
-  homeArrivalsEyebrow?: string;
-  homeArrivalsTitle?: string;
-  homeArrivalsCta?: string;
-  homeArrivalsEmpty?: string;
-  storyHeading?: string;
-  storyEyebrow?: string;
-  storyBody?: string;
-  storyDesignNoteLabel?: string;
-  storyShopCta?: string;
-  lookbookEyebrow?: string;
-  lookbookTitle?: string;
-  lookbookCta?: string;
-  lookbookImage?: string;
-  shopEyebrow?: string;
-  shopTitle?: string;
-  newArrivalsEyebrow?: string;
-  newArrivalsTitle?: string;
-  noProductsText?: string;
-  noSearchResultsText?: string;
-  recommendationsEyebrow?: string;
-  recommendationsTitle?: string;
-  contactEyebrow?: string;
-  contactTitle?: string;
-  contactBody?: string;
-  contactEmailTitle?: string;
-  contactEmailBody?: string;
-  contactLocationTitle?: string;
-  contactLocationBody?: string;
-  footerTagline?: string;
-  footerHelpTitle?: string;
-  footerShippingLabel?: string;
-  footerSizeGuideLabel?: string;
-  footerContactLabel?: string;
-  footerFollowTitle?: string;
-  footerInstagramLabel?: string;
-  footerTiktokLabel?: string;
-  footerFacebookLabel?: string;
-};
+export type SanitySiteSettings = Partial<Record<
+  | 'announcement' | 'homeHeroTitle' | 'homeHeroEyebrow' | 'homeHeroCta' | 'homeHeroImage' | 'homeHeroImageAlt'
+  | 'homeArrivalsTitle' | 'lookbookTitle' | 'lookbookImage' | 'storyHeading' | 'storyBody'
+  | 'contactTitle' | 'contactBody' | 'contactPhone' | 'whatsappNumber' | 'contactEmail'
+  | 'instagramUrl' | 'facebookUrl' | 'tiktokUrl' | 'returnsPolicy' | 'esewaNumber' | 'khaltiNumber' | 'walletName'
+  | 'esewaCode' | 'khaltiCode',
+  string | null
+>>;
 
 export const siteSettingsQuery = `*[_type == "siteSettings"][0] {
   announcement,
-  announcementCta,
-  homeHeroEyebrow,
-  homeHeroTitle,
-  homeHeroCta,
-  homeHeroImageAlt,
+  homeHeroTitle, homeHeroEyebrow, homeHeroCta, homeHeroImageAlt,
   "homeHeroImage": homeHeroImage.asset->url,
-  homeArrivalsEyebrow,
   homeArrivalsTitle,
-  homeArrivalsCta,
-  homeArrivalsEmpty,
-  storyEyebrow,
-  storyHeading,
-  storyBody,
-  storyDesignNoteLabel,
-  storyShopCta,
-  lookbookEyebrow,
   lookbookTitle,
-  lookbookCta,
   "lookbookImage": lookbookImage.asset->url,
-  shopEyebrow,
-  shopTitle,
-  newArrivalsEyebrow,
-  newArrivalsTitle,
-  noProductsText,
-  noSearchResultsText,
-  recommendationsEyebrow,
-  recommendationsTitle,
-  contactEyebrow,
-  contactTitle,
-  contactBody,
-  contactEmailTitle,
-  contactEmailBody,
-  contactLocationTitle,
-  contactLocationBody,
-  footerTagline,
-  footerHelpTitle,
-  footerShippingLabel,
-  footerSizeGuideLabel,
-  footerContactLabel,
-  footerFollowTitle,
-  footerInstagramLabel,
-  footerTiktokLabel,
-  footerFacebookLabel
+  storyHeading, storyBody,
+  contactTitle, contactBody, contactPhone, whatsappNumber, contactEmail,
+  instagramUrl, facebookUrl, tiktokUrl,
+  returnsPolicy,
+  esewaNumber, khaltiNumber, walletName, esewaCode, khaltiCode
 }`;
+
+export function whatsappLink(number: string, message: string) {
+  const digits = number.replace(/\D/g, '');
+  return `https://wa.me/${digits.length === 10 ? `977${digits}` : digits}?text=${encodeURIComponent(message)}`;
+}

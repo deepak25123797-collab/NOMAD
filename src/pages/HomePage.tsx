@@ -1,76 +1,71 @@
-import { ArrowRight } from 'lucide-react';
-import { motion } from 'framer-motion';
-import type { Product, ProductColorVariant } from '../data';
+import { Link } from 'react-router-dom';
+import Photo from '../components/Photo';
 import ProductCard from '../components/ProductCard';
-import type { SanitySiteSettings } from '../sanity/settings';
+import { isSoldOut } from '../data';
+import { FREE_DELIVERY_FROM, formatNpr, OUTSIDE_DELIVERY, VALLEY_DELIVERY } from '../lib/pricing';
+import { useCatalog, useSections } from '../store';
 
-type HomePageProps = {
-  onShop: () => void;
-  onStory: () => void;
-  onCategory: (category: string) => void;
-  categories: string[];
-  newArrivals: Product[];
-  products: Product[];
-  newArrivalsError: string;
-  onProduct: (product: Product, colour?: ProductColorVariant) => void;
-  wishlistIds: string[];
-  onToggleWishlist: (product: Product) => void;
-  settings: SanitySiteSettings | null;
-};
+function HomePage() {
+  const { products, settings, status } = useCatalog();
+  // Things you can buy come first. Within that, newest first as Sanity returns them.
+  const featured = products
+    .filter((product) => product.isNew)
+    .toSorted((a, b) => Number(isSoldOut(a)) - Number(isSoldOut(b)))
+    .slice(0, 8);
+  const sections = useSections();
 
-function HomePage({ onShop, onStory, onCategory, categories, newArrivals, products, newArrivalsError, onProduct, wishlistIds, onToggleWishlist, settings }: HomePageProps) {
   return (
     <>
-      <section className="hero-section">
-        <img src={settings?.homeHeroImage ?? 'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1800&q=90'} alt={settings?.homeHeroImageAlt ?? 'Fashion collection model'} />
-        <div className="hero-overlay">
-          <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>{settings?.homeHeroEyebrow ?? 'THE HIGHWAY COLLECTION / 2026'}</motion.p>
-          <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .12 }}>{settings?.homeHeroTitle ?? 'Made for wherever.'}</motion.h1>
-          <button className="light-button" onClick={onStory}>OUR CLOTHING STORY <ArrowRight /></button>
+      <title>NOMAD Nepal | Unisex clothes, delivered across Nepal</title>
+      <section className="hero">
+        <Photo src={settings.homeHeroImage ?? ''} alt={settings.homeHeroImageAlt ?? ''} sizes="100vw" eager />
+        <div>
+          <h1>{settings.homeHeroTitle ?? 'Clothes for getting around Nepal'}</h1>
+          {settings.homeHeroEyebrow && <p>{settings.homeHeroEyebrow}</p>}
+          <Link to="/shop" className="button button-white">{settings.homeHeroCta ?? 'Shop everything'}</Link>
         </div>
       </section>
 
-      <section className="shop-section home-arrivals">
-        <div className="section-heading">
-          <div><p>{settings?.homeArrivalsEyebrow ?? 'JUST ADDED'}</p><h2>{settings?.homeArrivalsTitle ?? 'New arrivals'}</h2></div>
-          <button className="text-button" onClick={onShop}>SHOP ALL <ArrowRight /></button>
+      <section className="band" aria-labelledby="new-in">
+        <div className="heading-row">
+          <h2 id="new-in">{settings.homeArrivalsTitle ?? 'New in'}</h2>
+          <Link to="/new-arrivals">View all</Link>
         </div>
-        {newArrivalsError
-          ? <p className="no-products" role="alert">{newArrivalsError}</p>
-          : newArrivals.length === 0
-            ? <p className="no-products">{settings?.homeArrivalsEmpty ?? 'New pieces are on the way. Check back soon.'}</p>
-            : <div className="product-grid">
-              {newArrivals.map((product, index) => <ProductCard product={product} onProduct={onProduct} isWishlisted={wishlistIds.includes(product.id)} onToggleWishlist={onToggleWishlist} delay={index * .05} key={product.id} />)}
-            </div>}
-      </section>
-
-      <section className="category-strip" aria-label="Shop clothing categories">
-        {categories.map((category) => (
-          <button key={category} onClick={() => onCategory(category)}>{category}<ArrowRight /></button>
-        ))}
-      </section>
-
-      <section className="shop-section home-arrivals">
-        <div className="section-heading">
-          <div><p>EXPLORE THE COLLECTION</p><h2>All clothing</h2></div>
-          <button className="text-button" onClick={onShop}>SHOP ALL <ArrowRight /></button>
-        </div>
-        {newArrivalsError
-          ? <p className="no-products" role="alert">{newArrivalsError}</p>
-          : products.length === 0
-            ? <p className="no-products">No clothing is available right now. Please check back soon.</p>
-            : <div className="product-grid">
-              {products.map((product, index) => <ProductCard product={product} onProduct={onProduct} isWishlisted={wishlistIds.includes(product.id)} onToggleWishlist={onToggleWishlist} delay={index * .05} key={product.id} />)}
-            </div>}
-      </section>
-
-      <section className="lookbook">
-        <div style={settings?.lookbookImage ? { backgroundImage: `linear-gradient(180deg, transparent, rgba(0,0,0,.4)), url("${settings.lookbookImage}")` } : undefined}>
-          <p>{settings?.lookbookEyebrow ?? 'FIELD NOTES / 04'}</p>
-          <h2>{settings?.lookbookTitle ?? 'The Kathmandu to Anywhere edit'}</h2>
-          <button onClick={onStory}>{settings?.lookbookCta ?? 'READ OUR DESIGN NOTES'} <ArrowRight /></button>
+        <div className="grid">
+          {status === 'loading' && [1, 2, 3, 4].map((key) => <div className="card-loading" key={key} />)}
+          {featured.map((product) => <ProductCard product={product} key={product.id} />)}
         </div>
       </section>
+
+      {sections.length > 0 && <section className="band" aria-labelledby="sections">
+        <div className="heading-row"><h2 id="sections">Shop by section</h2></div>
+        <ul className="tiles">
+          {sections.map(({ name, slug, items }) => (
+            <li key={slug}>
+              <Link to={`/shop/${slug}`}>
+                <Photo src={items[0].image} focus={items[0].focus} alt="" sizes="(max-width: 700px) 60vw, 33vw" />
+                <strong>{name}</strong>
+                <span>{items.length} {items.length === 1 ? 'item' : 'items'}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>}
+
+      <dl className="promises">
+        <div><dt>Delivered across Nepal</dt><dd>{formatNpr(VALLEY_DELIVERY)} in Kathmandu Valley, {formatNpr(OUTSIDE_DELIVERY)} elsewhere. Free over {formatNpr(FREE_DELIVERY_FROM)}.</dd></div>
+        <div><dt>Pay your way</dt><dd>Cash when it arrives{settings.esewaNumber && ', eSewa'}{settings.khaltiNumber && ', Khalti'}.</dd></div>
+        <div><dt>Change your mind</dt><dd>Cancel online until we confirm your order. <Link to="/track">Find your order</Link></dd></div>
+      </dl>
+
+      {settings.storyBody && <section className="about">
+        {settings.lookbookImage && <Photo src={settings.lookbookImage} alt="" sizes="(max-width: 900px) 100vw, 50vw" />}
+        <div>
+          <h2>{settings.lookbookTitle ?? settings.storyHeading ?? 'Our story'}</h2>
+          <p>{settings.storyBody}</p>
+          <Link to="/story" className="button button-line">Read our story</Link>
+        </div>
+      </section>}
     </>
   );
 }

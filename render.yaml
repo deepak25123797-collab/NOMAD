@@ -2,23 +2,31 @@ services:
   - type: web
     name: nomad-nepal-store
     runtime: node
-    region: oregon
+    # The closest region to Nepal. Render cannot change it after the first deploy.
+    region: singapore
     plan: free
-    buildCommand: npm ci --include=dev && npm run db:generate && npm run studio:build && npm run build
-    preDeployCommand: npm run db:deploy
+    # The database is updated last, so a failed build never touches it. Render's free plan has no
+    # separate step for this.
+    buildCommand: npm ci --include=dev && npm ci --include=dev --prefix studio && npm run db:generate && npm run studio:build && npm run build && npm run db:deploy
     startCommand: npm run start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      # Proxies in front of the app, so rate limits count each visitor separately.
+      # 3 is reported by Render users, not documented by Render: check it after deploying.
+      - key: TRUST_PROXY_HOPS
+        value: "3"
       - key: DATABASE_URL
         sync: false
       - key: SANITY_API_TOKEN
         sync: false
       - key: AUTH_SECRET
         generateValue: true
-      - key: APP_ORIGIN
-        fromService:
-          type: web
-          name: nomad-nepal-store
-          property: host
+      # The free plan sleeps after 15 quiet minutes. With this on, the shop visits itself every
+      # 10 minutes. That uses nearly all of the 750 free hours a month, so run only one free
+      # service in this Render workspace, or set it to "false".
+      - key: KEEP_AWAKE
+        value: "true"
+      # Render's own address works without any setting. When you buy a domain, add APP_ORIGIN in
+      # the Render dashboard, for example https://nomadnepal.com.np

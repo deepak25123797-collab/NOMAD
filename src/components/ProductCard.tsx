@@ -1,73 +1,67 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Heart, Plus } from 'lucide-react';
-import { formatNpr } from '../data';
-import type { Product, ProductColorVariant } from '../data';
+import { Heart, Plus, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { firstColour, isSoldOut, ONE_SIZE, stockOf } from '../data';
+import type { Product } from '../data';
+import { formatNpr } from '../lib/pricing';
+import { useShopper, useUi } from '../store';
+import Photo from './Photo';
 
-type ProductCardProps = {
-  product: Product;
-  onProduct: (product: Product, colour?: ProductColorVariant) => void;
-  isWishlisted: boolean;
-  onToggleWishlist: (product: Product) => void;
-  delay?: number;
-};
-
-function ProductCard({ product, onProduct, isWishlisted, onToggleWishlist, delay = 0 }: ProductCardProps) {
-  const [selectedHex, setSelectedHex] = useState(product.colorVariants[0]?.hex ?? '');
-  const selectedVariant = product.colorVariants.find((variant) => variant.hex === selectedHex);
-  const selectedImage = selectedVariant?.image ?? product.image;
-  const hasVariantImage = Boolean(selectedVariant?.image);
-  const isOutOfStock = product.colorVariants.every((variant) =>
-    !variant.stockBySize?.some((stock) => stock.quantity > 0)
-  );
-
-  const openProduct = () => onProduct(product, selectedVariant);
+function ProductCard({ product, showNew = false, eager = false }: { product: Product; showNew?: boolean; eager?: boolean }) {
+  const [colour, setColour] = useState(() => firstColour(product));
+  const [picking, setPicking] = useState(false);
+  const add = useShopper((state) => state.add);
+  const openPanel = useUi((state) => state.open);
+  const saved = useShopper((state) => state.saved.includes(product.id));
+  const toggleSaved = useShopper((state) => state.toggleSaved);
+  const variant = product.colorVariants.find(({ name }) => name === colour);
+  const soldOut = isSoldOut(product);
+  const oneSize = product.sizes[0] === ONE_SIZE;
+  const url = `/product/${product.slug}`;
+  const addSize = (size: string) => {
+    add(product, size, colour);
+    setPicking(false);
+    openPanel('bag');
+  };
 
   return (
-    <motion.article
-      className="product-card"
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ delay }}
-    >
-      <div className={`product-image${hasVariantImage ? ' has-variant-image' : ''}`} onClick={openProduct}>
-        {product.badge && <span className="badge">{product.badge}</span>}
-        {isOutOfStock && <span className="stock-badge">OUT OF STOCK</span>}
+    <article className={`card${soldOut ? ' card-soldout' : ''}`}>
+      <div className="card-photo">
+        <Link to={url} tabIndex={-1} aria-hidden="true">
+          <Photo src={variant?.image ?? product.image} alt="" focus={variant?.image ? undefined : product.focus} sizes="(max-width: 700px) 50vw, 25vw" eager={eager} />
+          {product.hoverImage && product.colorVariants.length < 2 && <Photo src={product.hoverImage} alt="" sizes="25vw" className="card-hover" />}
+        </Link>
+        {soldOut ? <span className="card-flag">Sold out</span> : showNew && product.isNew && <span className="card-flag card-flag-new" lang="ne">नयाँ</span>}
         <button
           type="button"
-          className={`wish${isWishlisted ? ' active' : ''}`}
-          aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
-          aria-pressed={isWishlisted}
-          onClick={(event) => { event.stopPropagation(); onToggleWishlist(product); }}
-        ><Heart fill={isWishlisted ? 'currentColor' : 'none'} /></button>
-        <img className="primary" src={selectedImage} alt={product.name} />
-        {!hasVariantImage && <span className="color-tint" style={{ backgroundColor: selectedVariant?.hex }} aria-hidden="true" />}
-        {!hasVariantImage && <img className="secondary" src={product.hoverImage} alt="" />}
-        <button className="quick-add" disabled={isOutOfStock} onClick={(event) => { event.stopPropagation(); openProduct(); }}>
-          {isOutOfStock ? 'OUT OF STOCK' : <>QUICK ADD <Plus /></>}
-        </button>
+          className="card-button card-save"
+          aria-pressed={saved}
+          aria-label={saved ? `Remove ${product.name} from saved` : `Save ${product.name}`}
+          onClick={() => toggleSaved(product.id)}
+        ><Heart fill={saved ? 'currentColor' : 'none'} /></button>
+        {!soldOut && (picking
+          ? <div className="card-sizes" role="group" aria-label={`Size of ${product.name}`}>
+              {product.sizes.map((size) => (
+                <button type="button" key={size} disabled={stockOf(product, colour, size) < 1} aria-label={`Add size ${size} to bag`} onClick={() => addSize(size)}>{size}</button>
+              ))}
+              <button type="button" className="card-sizes-close" aria-label="Close sizes" onClick={() => setPicking(false)}><X /></button>
+            </div>
+          : <button
+              type="button" className="card-button card-add" aria-label={`Add ${product.name} to bag`}
+              disabled={oneSize && stockOf(product, colour, ONE_SIZE) < 1}
+              onClick={() => oneSize ? addSize(ONE_SIZE) : setPicking(true)}
+            ><Plus /></button>)}
       </div>
-      <div className="product-info">
-        <div><h3>{product.name}</h3><p>{formatNpr(product.price)}</p></div>
-        {product.colorVariants.length > 0 && <div className="swatches" aria-label={`${product.name} colours`}>
-          {product.colorVariants.map((variant) => (
-            <button
-              type="button"
-              className={`${selectedHex === variant.hex ? 'selected' : ''}${!variant.stockBySize?.some((stock) => stock.quantity > 0) ? ' out-of-stock' : ''}`}
-              aria-label={`Show ${variant.name}`}
-              aria-pressed={selectedHex === variant.hex}
-              title={variant.name}
-              onClick={() => setSelectedHex(variant.hex)}
-              key={variant.hex}
-            >
-              <i style={{ backgroundColor: variant.hex }} />
-            </button>
-          ))}
-        </div>}
-      </div>
-      {selectedVariant && <span className="sr-only" aria-live="polite">{selectedVariant.name}, {selectedVariant.stockBySize?.reduce((total, stock) => total + stock.quantity, 0) ?? 0} in stock</span>}
-    </motion.article>
+      <h3><Link to={url}>{product.name}</Link></h3>
+      <p className="card-price">{formatNpr(product.price)}</p>
+      {product.colorVariants.length > 1 && <div className="swatches">
+        {product.colorVariants.map(({ name, hex }) => (
+          <button type="button" key={name} aria-label={name} title={name} aria-pressed={name === colour} onClick={() => setColour(name)}>
+            <i style={{ backgroundColor: hex }} />
+          </button>
+        ))}
+      </div>}
+    </article>
   );
 }
 

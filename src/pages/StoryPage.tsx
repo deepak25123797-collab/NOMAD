@@ -1,35 +1,33 @@
-import { ArrowRight } from 'lucide-react';
-import type { Product } from '../data';
-import type { SanitySiteSettings } from '../sanity/settings';
+import { Link } from 'react-router-dom';
+import Photo from '../components/Photo';
+import { useCatalog } from '../store';
 
-type StoryPageProps = {
-  products: Product[];
-  onShop: () => void;
-  settings: SanitySiteSettings | null;
-};
-
-function StoryPage({ products, onShop, settings }: StoryPageProps) {
+function StoryPage() {
+  const { products, settings, status } = useCatalog();
+  if (status === 'loading') return <p className="page-message">Loading…</p>;
   return (
-    <section className="story-section story-page" id="story">
-      <div className="story-intro">
-        <p>{settings?.storyEyebrow ?? 'OUR DESIGN NOTES'}</p>
-        <h2>{settings?.storyHeading ?? 'Made with purpose. Worn your way.'}</h2>
-        <span>{settings?.storyBody ?? 'Every piece starts with a real moment: a changing forecast, a long day out, or the comfort of a favourite old layer. We design unisex clothes to be useful, easy to wear, and ready to become part of your own story.'}</span>
+    <div className="story">
+      <title>Our story | NOMAD Nepal</title>
+      <div className="about">
+        {settings.lookbookImage && <Photo src={settings.lookbookImage} alt="" sizes="(max-width: 900px) 100vw, 42vw" eager />}
+        <div>
+          <h1>{settings.storyHeading ?? 'Our story'}</h1>
+          <p>{settings.storyBody ?? 'We design unisex clothes in Nepal and deliver them across the country.'}</p>
+          <Link to="/shop" className="button button-dark">Go to the shop</Link>
+        </div>
       </div>
-      <div className="story-grid">
-        {products.map((product, index) => (
-          <article className="story-card" key={product.id}>
-            <img src={product.image} alt={product.name} />
-            <div>
-              <p>{(settings?.storyDesignNoteLabel ?? 'DESIGN NOTE / {number}').replace('{number}', String(index + 1).padStart(2, '0'))}</p>
-              <h3>{product.name}</h3>
-              <span>{product.story}</span>
-            </div>
-          </article>
-        ))}
-      </div>
-      <button className="story-shop-link" onClick={onShop}>{settings?.storyShopCta ?? 'EXPLORE ALL PIECES'} <ArrowRight /></button>
-    </section>
+      {products.length > 0 && <section>
+        <h2>About each piece</h2>
+        <ul className="notes">
+          {products.map((product) => (
+            <li key={product.id}>
+              <Photo src={product.image} focus={product.focus} alt="" sizes="96px" />
+              <div><h3><Link to={`/product/${product.slug}`}>{product.name}</Link></h3><p>{product.story}</p></div>
+            </li>
+          ))}
+        </ul>
+      </section>}
+    </div>
   );
 }
 

@@ -1,21 +1,29 @@
-# Zero-cost deployment checklist
+# Deployment checklist (free tiers)
 
-## Free PostgreSQL
+## Database and hosting
 
-- [ ] Create a free PostgreSQL project at Neon (or another provider with a permanent free database tier).
-- [ ] Copy the Neon pooled connection string, which should include `sslmode=require`.
-- [ ] Create a Render account and deploy the repository through `render.yaml`; select the free web-service plan.
-- [ ] In the Render dashboard, set `DATABASE_URL` to the Neon connection string.
-- [ ] In the Render dashboard, set `SANITY_API_TOKEN` to a server-only Sanity API token with permission to read and update products in the configured dataset.
-- [ ] Set `AUTH_SECRET` to a random value of at least 32 characters if Render did not generate it.
-- [ ] Trigger a deploy and confirm `https://<service>.onrender.com/api/health` returns `{"status":"ok"}`.
+- [ ] Create a free PostgreSQL project at Neon and copy the pooled connection string, including `sslmode=require`.
+- [ ] Deploy this repository on Render through `render.yaml`, on the free plan.
+- [ ] In Render, set `DATABASE_URL` and `SANITY_API_TOKEN` (Editor permission). `AUTH_SECRET` is generated.
+- [ ] Before the first deploy, keep `region: singapore` in `render.yaml`. Render cannot change it later.
+- [ ] Open `https://<service>.onrender.com/api/health`; it should return `{"status":"ok"}`.
+- [ ] Check `TRUST_PROXY_HOPS`. It is set to 3, which Render users report but Render does not document. If it is wrong, visitors can share one rate limit or get around it.
 
-## Sanity and the website
+## Shop
 
-- [ ] Add the deployed Render URL to Sanity CORS for project `mivmcb1n`, with credentials disabled.
-- [ ] Add `https://<service>.onrender.com` as an allowed Sanity origin if Studio is exposed there.
-- [ ] Register the admin account on the live site and sign in once.
-- [ ] In the Render Shell, run `npm run admin:promote -- <email>` with the registered admin email, then sign out and back in.
-- [ ] Open `/studio`, sign in to Sanity, add stock rows for each colour/size variant, then publish products and the Website content document.
+- [ ] Add the Render address to Sanity CORS origins. No products load until you do. Allow credentials only if you use Studio at `/studio` there.
+- [ ] Register the owner's account on the live site, then run `npm run admin:promote -- <email>` against the live database.
+- [ ] In Admin, Items: enter stock for every item and replace the sample photos.
+- [ ] In Admin, Website: add phone, WhatsApp and returns text, and upload your own eSewa and Khalti QR codes. Pay a small amount with each to check them.
+- [ ] Delete the `testcustomer` account and its orders, or change its password.
+- [ ] Sign in, place a test order, cancel it, and check that the stock came back.
 
-The free Render web service may sleep after inactivity and the first request may take longer. Neon and Sanity usage must remain within their provider free-tier limits.
+## Your own domain (optional, later)
+
+- [ ] In Render, open the service, then Settings, Custom Domains, and add the domain.
+- [ ] In Render, Environment, add `APP_ORIGIN` with the new address, such as `https://nomadnepal.com.np`. Separate several with commas. The Render address keeps working.
+- [ ] Add the new address to Sanity CORS origins.
+
+## Staying awake
+
+Render's free plan sleeps after 15 minutes without visitors, and the next visitor waits about a minute. `KEEP_AWAKE` makes the shop visit itself every 10 minutes so this does not happen. It uses up to 744 of the 750 free hours a month, so do not run a second free web service in the same Render workspace: when the hours run out, Render stops them all until the next month. Set `KEEP_AWAKE` to `false` if you need a second one.

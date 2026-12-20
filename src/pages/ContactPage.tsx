@@ -1,35 +1,26 @@
-import { Mail, MapPin } from 'lucide-react';
-import type { SanitySiteSettings } from '../sanity/settings';
+import { Link } from 'react-router-dom';
+import { whatsappLink } from '../sanity/settings';
+import { useCatalog } from '../store';
 
-type ContactPageProps = {
-  settings: SanitySiteSettings | null;
-};
-
-function ContactPage({ settings }: ContactPageProps) {
+/** Only lists the ways to get in touch that the shop has filled in. */
+function ContactPage() {
+  const { contactTitle, contactBody, contactPhone, whatsappNumber, contactEmail } = useCatalog((state) => state.settings);
+  const reachable = contactPhone || whatsappNumber || contactEmail;
   return (
-    <section className="contact-page">
-      <div className="contact-intro">
-        <p>{settings?.contactEyebrow ?? 'GET IN TOUCH'}</p>
-        <h1>{settings?.contactTitle ?? 'We’re here to help.'}</h1>
-        <span>{settings?.contactBody ?? 'Questions about a piece, sizing, or an order? Send us a message and our team will be glad to help.'}</span>
-      </div>
-      <div className="contact-details">
-        <article>
-          <Mail aria-hidden="true" />
-          <div>
-            <h2>{settings?.contactEmailTitle ?? 'Email'}</h2>
-            <p>{settings?.contactEmailBody ?? 'For order and product enquiries, please email us using the address on your order confirmation.'}</p>
-          </div>
-        </article>
-        <article>
-          <MapPin aria-hidden="true" />
-          <div>
-            <h2>{settings?.contactLocationTitle ?? 'Designed in Nepal'}</h2>
-            <p>{settings?.contactLocationBody ?? 'We design everyday pieces for life on the move, from Kathmandu to wherever you’re headed.'}</p>
-          </div>
-        </article>
-      </div>
-    </section>
+    <div className="narrow">
+      <title>Contact | NOMAD Nepal</title>
+      <h1>{contactTitle ?? 'Contact'}</h1>
+      <p>{contactBody ?? (reachable
+        ? 'Questions about sizing, an item or your order? Get in touch.'
+        : 'Look up your order, or read how delivery and payment work.')}</p>
+      <dl className="facts facts-large">
+        {contactPhone && <div><dt>Call</dt><dd><a href={`tel:${contactPhone.replace(/[^\d+]/g, '')}`}>{contactPhone}</a></dd></div>}
+        {whatsappNumber && <div><dt>WhatsApp</dt><dd><a href={whatsappLink(whatsappNumber, 'Hello NOMAD, ')} target="_blank" rel="noreferrer">{whatsappNumber}</a></dd></div>}
+        {contactEmail && <div><dt>Email</dt><dd><a href={`mailto:${contactEmail}`}>{contactEmail}</a></dd></div>}
+        <div><dt>Your order</dt><dd><Link to="/track">Track or cancel it</Link></dd></div>
+        <div><dt>Questions</dt><dd><Link to="/delivery">Delivery and payment</Link></dd></div>
+      </dl>
+    </div>
   );
 }
 

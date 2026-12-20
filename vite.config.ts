@@ -6,6 +6,8 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
+    // Studio has its own server. Without this, its rebuilds reload the shop page and empty a half-filled checkout.
+    watch: { ignored: ['**/studio/**'] },
     proxy: {
       '/api': 'http://localhost:3001',
     },

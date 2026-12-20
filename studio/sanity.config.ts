@@ -1,7 +1,23 @@
+import { AddIcon } from '@sanity/icons/Add';
+import { map } from 'rxjs';
 import { defineConfig } from 'sanity';
 import { structureTool } from 'sanity/structure';
+import { ALL_PRODUCTS, API_VERSION, categoriesQuery, categoryId, namesOf } from './categories';
+import type { StoredCategories } from './categories';
+import { CategoryManager } from './components/CategoryManager';
 import { product, productColorVariant, productStockLevel } from './schemas/product';
 import { siteSettings } from './schemas/siteSettings';
+
+const productGroups: Record<string, string> = {
+  'T-Shirts': 'Upper-body clothing',
+  Hoodies: 'Upper-body clothing',
+  Jackets: 'Upper-body clothing',
+  'Co-ords': 'Upper-body clothing',
+  Jeans: 'Lower-body clothing',
+  Pants: 'Lower-body clothing',
+  Bags: 'Bags',
+  Accessories: 'Accessories'
+};
 
 export default defineConfig({
   name: 'nomad-studio',
@@ -9,11 +25,52 @@ export default defineConfig({
   basePath: '/studio',
   projectId: 'mivmcb1n',
   dataset: 'production',
-  plugins: [structureTool()],
+  plugins: [structureTool({
+    structure: (S, { documentStore }) => S.list()
+      .title('NOMAD content')
+      .items([
+        S.listItem()
+          .title('Products')
+          .child(S.component(CategoryManager)
+            .id('products')
+            .title('Products')
+            .menuItems([S.menuItem().title('Add a category').icon(AddIcon).action('add').showAsAction(true)])
+            .child((id) => {
+              const all = S.documentTypeList('product')
+                .title('All products')
+                .defaultOrdering([{ field: 'title', direction: 'asc' }]);
+              if (id === ALL_PRODUCTS) return all;
+              // Listening keeps the open list right when its category is renamed or removed.
+              return documentStore.listenQuery(categoriesQuery, {}, { apiVersion: API_VERSION }).pipe(map((stored: StoredCategories) => {
+                const category = namesOf(stored).find((name) => categoryId(name) === id);
+                return category
+                  ? S.documentTypeList('product')
+                    .title(category)
+                    .apiVersion(API_VERSION)
+                    .filter('_type == "product" && category == $category')
+                    .params({ category })
+                    .defaultOrdering([{ field: 'title', direction: 'asc' }])
+                    .initialValueTemplates([S.initialValueTemplateItem('product-in-category', { category })])
+                  : all;
+              }));
+            })),
+        S.documentTypeListItem('siteSettings').title('Website content')
+      ])
+  })],
   schema: {
     types: [productStockLevel, productColorVariant, product, siteSettings],
     templates: (templates) => [
       ...templates,
+      // "Create" inside a category list starts in that category.
+      {
+        id: 'product-in-category',
+        title: 'New item in this category',
+        schemaType: 'product',
+        parameters: [{ name: 'category', type: 'string' }],
+        value: ({ category }: { category: string }) => ({
+          category, isNewArrival: true, isActive: true, ...(productGroups[category] ? { productGroup: productGroups[category] } : {})
+        })
+      },
       {
         id: 'sample-urban-uniform-tee',
         title: 'Sample: Urban Uniform Tee',

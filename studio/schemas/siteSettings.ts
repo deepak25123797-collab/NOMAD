@@ -1,279 +1,39 @@
 import { defineField, defineType } from 'sanity';
+import { EsewaQrInput, KhaltiQrInput } from '../components/QrInput';
 
+// The same fields as Admin > Website. Adding one? See "Add a website text" in the README.
 export const siteSettings = defineType({
   name: 'siteSettings',
   title: 'Website content',
   type: 'document',
   fields: [
-    defineField({
-      name: 'announcement',
-      title: 'Announcement bar text',
-      type: 'string',
-      validation: (rule) => rule.max(180)
-    }),
-    defineField({
-      name: 'announcementCta',
-      title: 'Announcement button label',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
-    defineField({
-      name: 'homeHeroEyebrow',
-      title: 'Home hero eyebrow',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'homeHeroTitle',
-      title: 'Home hero heading',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'homeHeroCta',
-      title: 'Home hero button label',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
-    defineField({
-      name: 'homeHeroImageAlt',
-      title: 'Home hero image description',
-      type: 'string',
-      validation: (rule) => rule.max(180)
-    }),
-    defineField({
-      name: 'homeHeroImage',
-      title: 'Home hero image',
-      type: 'image',
-      options: { hotspot: true }
-    }),
-    defineField({
-      name: 'homeArrivalsEyebrow',
-      title: 'Home arrivals eyebrow',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'homeArrivalsTitle',
-      title: 'Home arrivals heading',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'homeArrivalsCta',
-      title: 'Home arrivals button label',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
-    defineField({
-      name: 'homeArrivalsEmpty',
-      title: 'Home arrivals empty message',
-      type: 'string',
-      validation: (rule) => rule.max(180)
-    }),
-    defineField({
-      name: 'shopEyebrow',
-      title: 'Shop page eyebrow',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'shopTitle',
-      title: 'Shop page heading',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'newArrivalsEyebrow',
-      title: 'New arrivals eyebrow',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'newArrivalsTitle',
-      title: 'New arrivals heading',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'noProductsText',
-      title: 'Empty shop message',
-      type: 'string',
-      validation: (rule) => rule.max(180)
-    }),
-    defineField({
-      name: 'noSearchResultsText',
-      title: 'No search results message',
-      type: 'string',
-      validation: (rule) => rule.max(180)
-    }),
-    defineField({
-      name: 'recommendationsEyebrow',
-      title: 'Recommendations eyebrow',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'recommendationsTitle',
-      title: 'Recommendations heading',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'storyEyebrow',
-      title: 'Story page eyebrow',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'storyHeading',
-      title: 'Story page heading',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'storyBody',
-      title: 'Story page text',
-      type: 'text',
-      rows: 5,
-      validation: (rule) => rule.max(2000)
-    }),
-    defineField({
-      name: 'storyDesignNoteLabel',
-      title: 'Story design note label',
-      description: 'Use {number} where the two-digit note number should appear.',
-      type: 'string',
-      validation: (rule) => rule.max(80)
-    }),
-    defineField({
-      name: 'storyShopCta',
-      title: 'Story page button label',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
-    defineField({
-      name: 'lookbookEyebrow',
-      title: 'Lookbook eyebrow',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'lookbookTitle',
-      title: 'Lookbook heading',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'lookbookCta',
-      title: 'Lookbook button label',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
-    defineField({
-      name: 'lookbookImage',
-      title: 'Lookbook image',
-      type: 'image',
-      options: { hotspot: true }
-    }),
-    defineField({
-      name: 'contactEyebrow',
-      title: 'Contact page eyebrow',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'contactTitle',
-      title: 'Contact page heading',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'contactBody',
-      title: 'Contact page introduction',
-      type: 'text',
-      rows: 3,
-      validation: (rule) => rule.max(500)
-    }),
-    defineField({
-      name: 'contactEmailTitle',
-      title: 'Contact email heading',
-      type: 'string',
-      validation: (rule) => rule.max(80)
-    }),
-    defineField({
-      name: 'contactEmailBody',
-      title: 'Contact email text',
-      type: 'text',
-      rows: 3,
-      validation: (rule) => rule.max(500)
-    }),
-    defineField({
-      name: 'contactLocationTitle',
-      title: 'Contact location heading',
-      type: 'string',
-      validation: (rule) => rule.max(80)
-    }),
-    defineField({
-      name: 'contactLocationBody',
-      title: 'Contact location text',
-      type: 'text',
-      rows: 3,
-      validation: (rule) => rule.max(500)
-    }),
-    defineField({
-      name: 'footerTagline',
-      title: 'Footer brand tagline',
-      type: 'string',
-      validation: (rule) => rule.max(120)
-    }),
-    defineField({
-      name: 'footerHelpTitle',
-      title: 'Footer help heading',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
-    defineField({
-      name: 'footerShippingLabel',
-      title: 'Footer shipping link label',
-      type: 'string',
-      validation: (rule) => rule.max(80)
-    }),
-    defineField({
-      name: 'footerSizeGuideLabel',
-      title: 'Footer size guide link label',
-      type: 'string',
-      validation: (rule) => rule.max(80)
-    }),
-    defineField({
-      name: 'footerContactLabel',
-      title: 'Footer contact link label',
-      type: 'string',
-      validation: (rule) => rule.max(80)
-    }),
-    defineField({
-      name: 'footerFollowTitle',
-      title: 'Footer follow heading',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
-    defineField({
-      name: 'footerInstagramLabel',
-      title: 'Footer Instagram label',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
-    defineField({
-      name: 'footerTiktokLabel',
-      title: 'Footer TikTok label',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
-    defineField({
-      name: 'footerFacebookLabel',
-      title: 'Footer Facebook label',
-      type: 'string',
-      validation: (rule) => rule.max(60)
-    }),
+    defineField({ name: 'announcement', title: 'Line at the very top', type: 'string', validation: (rule) => rule.max(180) }),
+    defineField({ name: 'homeHeroImage', title: 'Front page photo', type: 'image', options: { hotspot: true } }),
+    defineField({ name: 'homeHeroImageAlt', title: 'Front page photo description (for screen readers)', type: 'string', validation: (rule) => rule.max(180) }),
+    defineField({ name: 'homeHeroTitle', title: 'Front page headline', type: 'string', validation: (rule) => rule.max(120) }),
+    defineField({ name: 'homeHeroEyebrow', title: 'Small line under the headline', type: 'string', validation: (rule) => rule.max(120) }),
+    defineField({ name: 'homeHeroCta', title: 'Front page button text', type: 'string', validation: (rule) => rule.max(60) }),
+    defineField({ name: 'homeArrivalsTitle', title: 'Heading over the new items', type: 'string', validation: (rule) => rule.max(120) }),
+    defineField({ name: 'lookbookImage', title: 'Story photo', type: 'image', options: { hotspot: true } }),
+    defineField({ name: 'lookbookTitle', title: 'Story heading on the front page', type: 'string', validation: (rule) => rule.max(120) }),
+    defineField({ name: 'storyHeading', title: 'Heading on the story page', type: 'string', validation: (rule) => rule.max(120) }),
+    defineField({ name: 'storyBody', title: 'Story', type: 'text', rows: 5, validation: (rule) => rule.max(2000) }),
+    defineField({ name: 'contactTitle', title: 'Heading on the contact page', type: 'string', validation: (rule) => rule.max(120) }),
+    defineField({ name: 'contactBody', title: 'Text on the contact page', type: 'text', rows: 5, validation: (rule) => rule.max(500) }),
+    defineField({ name: 'contactPhone', title: 'Phone', type: 'string', validation: (rule) => rule.max(30) }),
+    defineField({ name: 'whatsappNumber', title: 'WhatsApp number', type: 'string', validation: (rule) => rule.max(30) }),
+    defineField({ name: 'contactEmail', title: 'Email', type: 'string', validation: (rule) => rule.max(120) }),
+    defineField({ name: 'instagramUrl', title: 'Instagram link', type: 'url' }),
+    defineField({ name: 'facebookUrl', title: 'Facebook link', type: 'url' }),
+    defineField({ name: 'tiktokUrl', title: 'TikTok link', type: 'url' }),
+    defineField({ name: 'returnsPolicy', title: 'Returns and exchanges', type: 'text', rows: 5, validation: (rule) => rule.max(2000) }),
+    defineField({ name: 'esewaNumber', title: 'eSewa number', type: 'string', description: 'Leave empty to hide eSewa at checkout.', validation: (rule) => rule.regex(/^9\d{9}$/, { name: '10-digit number' }) }),
+    defineField({ name: 'khaltiNumber', title: 'Khalti number', type: 'string', description: 'Leave empty to hide Khalti at checkout.', validation: (rule) => rule.regex(/^9\d{9}$/, { name: '10-digit number' }) }),
+    defineField({ name: 'walletName', title: 'Name on the wallet account', type: 'string', validation: (rule) => rule.max(80) }),
+    defineField({ name: 'esewaCode', title: 'eSewa QR code', type: 'string', components: { input: EsewaQrInput }, validation: (rule) => rule.max(1000) }),
+    defineField({ name: 'khaltiCode', title: 'Khalti QR code', type: 'string', components: { input: KhaltiQrInput }, validation: (rule) => rule.max(1000) }),
+    // No longer shown on the site. Kept so the text already saved here is not lost.
+    defineField({ name: 'lookbookEyebrow', title: 'Old lookbook line', type: 'string', hidden: true })
   ],
   preview: {
     prepare: () => ({ title: 'Website content' })

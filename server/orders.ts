@@ -1,0 +1,323 @@
+import { randomBytes } from 'node:crypto';
+import type { PrismaClient } from '@prisma/client';
+import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { z } from 'zod';
+import { adjustInventory, InventoryNotConfiguredError, OutOfStockError, sanityClient } from './inventory.js';
+import { firstIssue, phoneSchema } from './validation.js';
+
+const orderSchema = z.object({
+  idempotencyKey: z.string().uuid(),
+  name: z.string().trim().min(2, 'Enter your full name.').max(100, 'That name is too long.'),
+  phone: phoneSchema,
+  paymentMethod: z.enum(['KHALTI', 'ESEWA', 'COD', 'WHATSAPP']),
+  items: z.array(z.object({
+    productId: z.string().min(1).max(128),
+    size: z.string().min(1).max(30),
+    colour: z.string().min(1).max(40),
+    quantity: z.number().int().min(1).max(20)
+  })).min(1, 'Your bag is empty.').max(30, 'That is too many different items for one order.'),
+  province: z.string().trim().min(2).max(100),
+  district: z.string().trim().min(2, 'Choose your district.').max(100),
+  municipality: z.string().trim().min(2, 'Enter your city or municipality.').max(120),
+  ward: z.string().trim().regex(/^\d{0,2}$/, 'Enter the ward as a number, or leave it empty.').default(''),
+  street: z.string().trim().min(2, 'Enter your street or tole.').max(200),
+  landmark: z.string().trim().max(200).optional()
+});
+const lookupSchema = z.object({
+  orderNumber: z.string().trim().toUpperCase().min(5).max(40),
+  phone: z.string().trim().max(20).optional()
+});
+
+const orderItems = {
+  select: {
+    id: true, sanityProductId: true, titleSnapshot: true, slugSnapshot: true, colourSnapshot: true,
+    sizeSnapshot: true, imageSnapshot: true, unitPriceSnapshot: true, quantity: true
+  },
+  orderBy: { id: 'asc' }
+} as const;
+const orderFields = {
+  id: true, orderNumber: true, userId: true, status: true, paymentMethod: true, paymentStatus: true,
+  subtotal: true, shipping: true, tax: true, total: true, province: true, district: true,
+  shippingAddress: true, createdAt: true, items: orderItems
+} as const;
+
+type OrderRow = { items: Array<{ sanityProductId: string; colourSnapshot: string; sizeSnapshot: string; quantity: number }> };
+
+const lastTenDigits = (phone: string) => phone.replace(/\D/g, '').slice(-10);
+
+/** Puts an order's items back on the shelf. Never throws: the cancel itself has already happened. */
+async function returnStock(order: OrderRow): Promise<boolean> {
+  try {
+    const skipped = await adjustInventory(order.items.map((item) => ({
+      productId: item.sanityProductId, colour: item.colourSnapshot, size: item.sizeSnapshot, quantity: item.quantity
+    })), 1);
+    return skipped === 0;
+  } catch (error) {
+    console.error('Stock could not be returned.', error instanceof Error ? error.name : 'Unknown error type');
+    return false;
+  }
+}
+
+export function ordersRouter({ prisma, getSession, requireAdmin }: {
+  prisma: PrismaClient;
+  getSession: (request: express.Request) => Promise<{ id: string } | null>;
+  requireAdmin: express.RequestHandler;
+}) {
+  const router = express.Router();
+  const placeLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false,
+    message: { error: 'Too many orders from this connection. Please try again in an hour.' }
+  });
+  // Order numbers can be guessed at, so looking one up without an account is limited.
+  const lookupLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false,
+    message: { error: 'Too many tries. Please wait 15 minutes.' }
+  });
+
+  const currentUserId = async (request: express.Request) => (await getSession(request))?.id ?? null;
+
+  async function findOwnOrder(request: express.Request) {
+    const parsed = lookupSchema.safeParse(request.body);
+    if (!parsed.success) return null;
+    const order = await prisma.order.findUnique({ where: { orderNumber: parsed.data.orderNumber }, select: orderFields });
+    if (!order) return null;
+    if (order.userId && order.userId === await currentUserId(request)) return order;
+    const orderPhone = (order.shippingAddress as { phone?: string } | null)?.phone ?? '';
+    const givenPhone = lastTenDigits(parsed.data.phone ?? '');
+    return givenPhone.length === 10 && givenPhone === lastTenDigits(orderPhone) ? order : null;
+  }
+  const notFound = 'We could not find that order. Check the order number and mobile number.';
+
+  router.get('/addresses', async (request, response) => {
+    const userId = await currentUserId(request);
+    if (!userId) {
+      response.status(401).json({ error: 'Sign in to see your saved address.' });
+      return;
+    }
+    const address = await prisma.address.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } });
+    response.json({ address });
+  });
+
+  router.get('/orders', async (request, response) => {
+    const userId = await currentUserId(request);
+    if (!userId) {
+      response.status(401).json({ error: 'Sign in to see your orders.' });
+      return;
+    }
+    const orders = await prisma.order.findMany({ where: { userId }, select: orderFields, orderBy: { createdAt: 'desc' }, take: 100 });
+    response.json({ orders });
+  });
+
+  router.post('/orders/lookup', lookupLimiter, async (request, response) => {
+    const order = await findOwnOrder(request);
+    if (!order) {
+      response.status(404).json({ error: notFound });
+      return;
+    }
+    response.json({ order });
+  });
+
+  router.post('/orders/cancel', lookupLimiter, async (request, response) => {
+    const order = await findOwnOrder(request);
+    if (!order) {
+      response.status(404).json({ error: notFound });
+      return;
+    }
+    const cancelled = await prisma.order.updateMany({ where: { id: order.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+    if (cancelled.count === 0) {
+      response.status(409).json({ error: 'The shop has already handled this order, so it can no longer be cancelled here. Please contact us.' });
+      return;
+    }
+    await returnStock(order);
+    response.json({ order: { ...order, status: 'CANCELLED' } });
+  });
+
+  router.post('/orders', placeLimiter, async (request, response) => {
+    const userId = await currentUserId(request);
+    if (!userId) {
+      response.status(401).json({ error: 'Sign in to place your order.' });
+      return;
+    }
+    const parsed = orderSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({ error: firstIssue(parsed.error, 'Order details are invalid.') });
+      return;
+    }
+    const input = parsed.data;
+
+    // A retried request returns the order it already created instead of making a second one.
+    const answerWithExisting = async () => {
+      const existing = await prisma.order.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: orderFields });
+      if (!existing) return false;
+      if (existing.userId !== userId) response.status(409).json({ error: 'This order request has already been used.' });
+      else response.json({ order: existing });
+      return true;
+    };
+    if (await answerWithExisting()) return;
+
+    const ids = [...new Set(input.items.map((item) => item.productId))];
+    const products = await sanityClient.fetch<Array<{
+      _id: string; title: string; slug?: string; price: number; mainImageUrl?: string; sizes?: string[];
+      colorVariants?: Array<{ name: string; imageUrl?: string }>;
+    }>>(
+      `*[_type == "product" && _id in $ids && isActive == true] {
+        _id, title, "slug": slug.current, price, sizes,
+        "mainImageUrl": mainImage.asset->url,
+        "colorVariants": colorVariants[] { name, "imageUrl": image.asset->url }
+      }`,
+      { ids }
+    );
+    const productById = new Map(products.map((product) => [product._id, product]));
+    const snapshotItems = [];
+    let subtotal = 0;
+    for (const item of input.items) {
+      const product = productById.get(item.productId);
+      if (!product || !Number.isInteger(product.price) || product.price < 1) {
+        response.status(409).json({ error: 'Something in your bag is no longer for sale. Remove it and try again.' });
+        return;
+      }
+      const colour = product.colorVariants?.find((variant) => variant.name === item.colour);
+      const sizeExists = product.sizes?.length ? product.sizes.includes(item.size) : item.size === 'One size';
+      if (!colour || !sizeExists) {
+        response.status(409).json({ error: `${product.title} is no longer sold in that size or colour.` });
+        return;
+      }
+      subtotal += product.price * item.quantity;
+      snapshotItems.push({
+        sanityProductId: product._id,
+        titleSnapshot: product.title,
+        slugSnapshot: product.slug ?? product._id,
+        colourSnapshot: item.colour,
+        sizeSnapshot: item.size,
+        imageSnapshot: colour.imageUrl ?? product.mainImageUrl ?? '',
+        unitPriceSnapshot: product.price,
+        quantity: item.quantity
+      });
+    }
+
+    // Keep these rates in step with src/lib/pricing.ts, which shows them to shoppers.
+    const isValley = ['Kathmandu', 'Lalitpur', 'Bhaktapur'].includes(input.district);
+    const shipping = subtotal >= 5000 ? 0 : isValley ? 150 : 250;
+    const tax = Math.round(subtotal * 0.13);
+    const address = {
+      province: input.province, district: input.district, municipality: input.municipality,
+      ward: input.ward, street: input.street, landmark: input.landmark || null
+    };
+
+    let reserved = false;
+    try {
+      await adjustInventory(input.items, -1);
+      reserved = true;
+      const order = await prisma.order.create({
+        data: {
+          orderNumber: `NMD-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(3).toString('hex').toUpperCase()}`,
+          idempotencyKey: input.idempotencyKey,
+          userId,
+          paymentMethod: input.paymentMethod,
+          paymentStatus: input.paymentMethod === 'COD' ? 'COD_PENDING' : 'UNPAID',
+          subtotal, shipping, tax, total: subtotal + shipping + tax,
+          province: input.province,
+          district: input.district,
+          shippingAddress: { fullName: input.name, phone: input.phone, ...address },
+          items: { create: snapshotItems }
+        },
+        select: orderFields
+      });
+      response.status(201).json({ order });
+    } catch (error) {
+      if (reserved) {
+        try {
+          await adjustInventory(input.items, 1);
+        } catch (restoreError) {
+          throw new Error('Order creation failed and the reserved Sanity stock could not be restored.', { cause: restoreError });
+        }
+      }
+      if (error instanceof OutOfStockError) {
+        response.status(409).json({ error: error.message });
+        return;
+      }
+      if (error instanceof InventoryNotConfiguredError) {
+        response.status(503).json({ error: 'Ordering is not switched on yet. Please contact the shop.' });
+        return;
+      }
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002' && await answerWithExisting()) return;
+      throw error;
+    }
+
+    // Remember the address for next time. The order is already placed, so a failure here is only logged.
+    try {
+      const latest = await prisma.address.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } });
+      const unchanged = latest && Object.entries(address).every(([field, value]) => latest[field as keyof typeof address] === value);
+      if (!unchanged) await prisma.address.create({ data: { ...address, userId } });
+    } catch (error) {
+      console.error('Address could not be saved.', error instanceof Error ? error.name : 'Unknown error type');
+    }
+  });
+
+  router.get('/admin/orders', requireAdmin, async (_request, response) => {
+    const orders = await prisma.order.findMany({
+      select: { ...orderFields, user: { select: { id: true, name: true, email: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 500
+    });
+    response.json({ orders });
+  });
+
+  const allowedFrom = {
+    CONFIRMED: ['PENDING'],
+    DELIVERED: ['CONFIRMED', 'SHIPPED'],
+    CANCELLED: ['PENDING', 'CONFIRMED', 'SHIPPED']
+  } as const;
+
+  router.patch('/admin/orders/:id', requireAdmin, async (request, response) => {
+    const id = String(request.params.id);
+    const payment = z.object({ paid: z.boolean() }).safeParse(request.body);
+    if (payment.success) {
+      // Cash is settled on delivery, so only wallet payments are marked by hand.
+      const paymentStatus = payment.data.paid ? 'PAID' : 'UNPAID';
+      const marked = await prisma.order.updateMany({ where: { id, paymentMethod: { in: ['ESEWA', 'KHALTI'] } }, data: { paymentStatus } });
+      if (marked.count === 0) response.status(404).json({ error: 'This order has no online payment to mark.' });
+      else response.json({ order: { id, paymentStatus } });
+      return;
+    }
+    const parsed = z.object({ status: z.enum(['CONFIRMED', 'DELIVERED', 'CANCELLED']) }).safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({ error: 'Choose a valid order action.' });
+      return;
+    }
+    const { status } = parsed.data;
+    const updated = await prisma.order.updateMany({ where: { id, status: { in: [...allowedFrom[status]] } }, data: { status } });
+    const order = await prisma.order.findUnique({ where: { id }, select: { id: true, status: true, items: orderItems } });
+    if (!order) {
+      response.status(404).json({ error: 'This order no longer exists.' });
+      return;
+    }
+    if (updated.count === 0) {
+      const now = order.status === 'PENDING' ? 'not confirmed yet' : `already ${order.status.toLowerCase()}`;
+      response.status(409).json({ error: `This order is ${now}. Refresh to see the latest.` });
+      return;
+    }
+    const stockReturned = status === 'CANCELLED' ? await returnStock(order) : true;
+    response.json({ order: { id, status }, stockReturned });
+  });
+
+  router.delete('/admin/orders/:id', requireAdmin, async (request, response) => {
+    const id = String(request.params.id);
+    const order = await prisma.order.findUnique({ where: { id }, select: { id: true, status: true, items: orderItems } });
+    if (!order) {
+      response.status(404).json({ error: 'This order no longer exists.' });
+      return;
+    }
+    // Matching on the status too means a delete cannot race a cancel and return the stock twice.
+    const removed = await prisma.order.deleteMany({ where: { id, status: order.status } });
+    if (removed.count === 0) {
+      response.status(409).json({ error: 'This order just changed. Refresh and try again.' });
+      return;
+    }
+    const wasOpen = order.status !== 'DELIVERED' && order.status !== 'CANCELLED';
+    response.json({ stockReturned: wasOpen ? await returnStock(order) : true });
+  });
+
+  return router;
+}

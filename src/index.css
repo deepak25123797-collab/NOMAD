@@ -1,11 +1,88 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Oswald:wght@500;600&display=swap');
 @import "tailwindcss";
 
-:root { font-family: 'DM Sans', Arial, sans-serif; color: #171717; background: #f7f6f2; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; min-width: 320px; }
-button, input, select { font: inherit; }
-button, a { cursor: pointer; }
-button { border: 0; }
-#root { min-height: 100vh; }
+/* Colours come from Nepali number plates and tarmac. Red is kept for the logo and for ordering. */
+@theme {
+  --color-plate: #b8141f;
+  --color-plate-dark: #960f19;
+  --color-ink: #16181a;
+  --color-muted: #5b6066;
+  --color-line: #d5d8db;
+  --color-tarmac: #f1f2f4;
+  --color-delivered: #1f6b3a;
+  --font-sans: 'Anek Latin', 'Anek Devanagari', 'Noto Sans Devanagari', system-ui, sans-serif;
+}
+
+:root {
+  --gutter: clamp(16px, 3vw, 40px);
+  --radius: 4px;
+  color-scheme: light;
+  color: var(--color-ink);
+  background: #fff;
+  font-size: 17px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+html:has(dialog[open]) { overflow: hidden; }
+body { min-width: 320px; }
+button, summary, select, label:has(input[type='checkbox'], input[type='radio'], input[type='file']) { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+
+h1, h2, h3 { font-weight: 700; font-stretch: 90%; line-height: 1.08; text-wrap: balance; }
+h1 { font-size: clamp(32px, 4.2vw, 48px); }
+h2 { font-size: clamp(22px, 2.2vw, 28px); }
+
+.plate { display: inline-flex; padding: 3px; border-radius: var(--radius); background: var(--color-plate); color: #fff; font-weight: 700; line-height: 1; }
+.plate > span { padding: 7px 10px 5px; border: 1.5px solid #fff; border-radius: 5px; white-space: nowrap; }
+.plate-logo { font-size: 20px; }
+.plate-logo b { font-weight: 800; }
+.plate-logo i { font-style: normal; }
+
+.tag { display: inline-block; padding: 5px 9px 3px; border-radius: 5px; font-size: 14px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
+.tag-pending { box-shadow: inset 0 0 0 1.5px var(--color-plate); color: var(--color-plate); }
+.tag-confirmed, .tag-shipped { background: var(--color-ink); color: #fff; }
+.tag-delivered { background: var(--color-delivered); color: #fff; }
+.tag-cancelled { background: #e2e4e6; color: var(--color-muted); }
+
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 20px 5px; border-radius: var(--radius); font-weight: 600; text-align: center; transition: background-color .12s; }
+.button-red { background: var(--color-plate); color: #fff; }
+.button-red:hover { background: var(--color-plate-dark); }
+.button-dark { background: var(--color-ink); color: #fff; }
+.button-dark:hover { background: #000; }
+.button-white { background: #fff; color: var(--color-ink); }
+.button-white:hover { background: var(--color-tarmac); }
+.button-line { box-shadow: inset 0 0 0 1.5px var(--color-ink); }
+.button-line:hover, .button-quiet:hover { background: var(--color-tarmac); }
+.button-wide { width: 100%; min-height: 54px; font-size: 18px; }
+.button:disabled { opacity: .55; }
+.text-button { text-decoration: underline; text-underline-offset: 3px; }
+.text-button:hover { color: var(--color-plate); }
+
+.field { display: grid; align-content: start; gap: 5px; }
+.field > span, .field > label { font-weight: 500; font-size: 16px; }
+.field small { color: var(--color-muted); }
+.field em { color: var(--color-plate); font-style: normal; font-size: 15px; }
+input:not([type='checkbox'], [type='radio'], [type='color'], [type='file']), select, textarea { width: 100%; min-height: 48px; padding: 8px 12px 5px; border: 1px solid #9a9fa5; border-radius: var(--radius); background: #fff; font-size: 17px; }
+textarea { line-height: 1.45; }
+[aria-invalid='true'] { border-color: var(--color-plate) !important; box-shadow: 0 0 0 1px var(--color-plate); }
+input[type='checkbox'], input[type='radio'] { width: 19px; height: 19px; flex: none; accent-color: var(--color-ink); }
+.check { display: flex; align-items: center; gap: 9px; }
+.stack { display: grid; gap: 18px; }
+.error { color: var(--color-plate); font-weight: 500; }
+.success { color: var(--color-delivered); font-weight: 500; }
+.muted { color: var(--color-muted); font-size: 16px; }
+
+.password-input-wrap { position: relative; display: block; }
+.password-input-wrap input { padding-right: 50px !important; }
+.password-visibility-toggle { position: absolute; top: 50%; right: 4px; display: grid; width: 42px; height: 42px; place-items: center; color: var(--color-muted); transform: translateY(-50%); }
+.password-visibility-toggle svg { width: 20px; }
+
+.photo-missing { display: block; background: var(--color-tarmac); }
+.confirm { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 26px; border-radius: 10px; }
+.confirm::backdrop { background: rgb(22 24 26 / .55); }
+.confirm p { margin-top: 10px; }
+.confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+
+.skip { position: absolute; left: -999px; z-index: 50; padding: 10px 16px; background: #fff; }
+.skip:focus { left: 8px; top: 8px; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

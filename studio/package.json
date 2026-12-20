@@ -9,6 +9,9 @@
     "deploy": "sanity deploy"
   },
   "dependencies": {
+    "@sanity/icons": "^5.4.1",
+    "@sanity/ui": "^4.4.16",
+    "rxjs": "^7.8.2",
     "sanity": "^7.0.0",
     "styled-components": "^6.7.0"
   },

@@ -1,49 +1,136 @@
+import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
+import AccountCheck from '../components/AccountCheck';
 import PasswordInput from '../components/PasswordInput';
+import Photo from '../components/Photo';
+import { Logo } from '../components/Plate';
+import { api, errorMessage } from '../lib/api';
+import { whatsappLink } from '../sanity/settings';
+import { useAccount, useCatalog } from '../store';
+import type { Account } from '../store';
 
-type LoginPageProps = {
-  mode: 'login' | 'register';
-  error: string;
-  submitting: boolean;
-  onModeChange: (mode: 'login' | 'register') => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-};
+/** Admins start in admin and customers in the shop, unless they were opening a particular page. */
+function firstPage(user: Account, from?: string) {
+  const isAdmin = user.role === 'ADMIN';
+  if (!from || from === '/' || (!isAdmin && from.startsWith('/admin'))) return isAdmin ? '/admin' : '/';
+  return from;
+}
 
-function LoginPage({ mode, error, submitting, onModeChange, onSubmit }: LoginPageProps) {
-  const isRegistering = mode === 'register';
+/** There is no shop menu here, so anyone who is stuck needs another way to reach the shop. */
+function Help() {
+  const { whatsappNumber, contactPhone, contactEmail } = useCatalog((state) => state.settings);
+  if (whatsappNumber) return <p className="muted">Cannot sign in? <a href={whatsappLink(whatsappNumber, 'Hello NOMAD, I cannot sign in. ')} target="_blank" rel="noreferrer">Message us on WhatsApp</a></p>;
+  if (contactPhone) return <p className="muted">Cannot sign in? Call <a href={`tel:${contactPhone.replace(/[^\d+]/g, '')}`}>{contactPhone}</a></p>;
+  if (contactEmail) return <p className="muted">Cannot sign in? Email <a href={`mailto:${contactEmail}`}>{contactEmail}</a></p>;
+  return null;
+}
+
+/** The owner sees the request in admin and sends a new password to the number on the account. */
+function ForgotPassword({ onBack }: { onBack: () => void }) {
+  const [sent, setSent] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const ask = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const username = String(new FormData(event.currentTarget).get('username') ?? '').trim();
+    setBusy(true);
+    setProblem('');
+    try {
+      await api<void>('POST', '/auth/forgot', { username });
+      setSent(true);
+    } catch (error) {
+      setProblem(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <main className="login-page">
-      <section className="login-story" aria-label="NOMAD Nepal">
-        <div className="login-brand">NOMAD<span>Nepal</span></div>
-        <div>
-          <p>MADE TO MOVE</p>
-          <h1>Find your<br />own way.</h1>
-          <span>Thoughtful everyday pieces, designed in Nepal.</span>
-        </div>
-      </section>
-      <section className="login-panel">
-        <div className="login-form-wrap">
-          <p className="login-eyebrow">{isRegistering ? 'JOIN NOMAD' : 'WELCOME BACK'}</p>
-          <h2>{isRegistering ? 'Create your account' : 'Sign in to continue'}</h2>
-          <p className="login-description">Sign in or create an account to explore the collection.</p>
-          <form className="login-form" onSubmit={onSubmit}>
-            {isRegistering && <label>Full name<input name="fullName" autoComplete="name" required minLength={2} placeholder="Your full name" /></label>}
-            <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={30} pattern="(?:[A-Za-z0-9_]|-)+" placeholder={isRegistering ? 'Choose a username' : 'Your username'} /></label>
-            {isRegistering && <label>Email address<input name="email" type="email" autoComplete="email" required placeholder="you@example.com" /></label>}
-            {isRegistering && <label>Mobile number<input name="phone" type="tel" autoComplete="tel" required pattern="^(\+977(?:-| )?)?9[78][0-9]{8}$" placeholder="+977 98XXXXXXXX" /></label>}
-            <label>Password<PasswordInput name="password" autoComplete={isRegistering ? 'new-password' : 'current-password'} required minLength={8} placeholder={isRegistering ? 'At least 8 characters' : 'Your password'} /></label>
-            {isRegistering && <label>Confirm password<PasswordInput name="confirmPassword" autoComplete="new-password" required minLength={8} placeholder="Enter your password again" /></label>}
-            {error && <p className="login-error" role="alert">{error}</p>}
-            <button type="submit" className="login-submit" disabled={submitting}>{submitting ? 'PLEASE WAIT…' : isRegistering ? 'CREATE ACCOUNT' : 'SIGN IN'}<span aria-hidden="true">→</span></button>
+    <>
+      <title>Forgot your password? | NOMAD Nepal</title>
+      <h1>{sent ? 'We have your request' : 'Forgot your password?'}</h1>
+      {sent
+        ? <p role="status">If that account exists, we will send a new password to the mobile number saved on it. A person does this, so it can take a little while.</p>
+        : <>
+          <p>Tell us who you are. We send a new password to the mobile number saved on your account.</p>
+          <form className="stack" onSubmit={(event) => void ask(event)}>
+            <label className="field"><span>Username or email</span><input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={254} /></label>
+            {problem && <p className="error" role="alert">{problem}</p>}
+            <button type="submit" className="button button-dark" disabled={busy}>{busy ? 'One moment…' : 'Ask for a new password'}</button>
           </form>
-          <p className="login-switch">
-            {isRegistering ? 'Already have an account?' : 'New to NOMAD?'}
-            <button type="button" onClick={() => onModeChange(isRegistering ? 'login' : 'register')}>{isRegistering ? 'Sign in' : 'Create an account'}</button>
-          </p>
-        </div>
-      </section>
-    </main>
+        </>}
+      <p><button type="button" className="text-button" onClick={onBack}>Back to sign in</button></p>
+    </>
+  );
+}
+
+/** The first page everyone sees, customers and admins alike. */
+function LoginPage() {
+  const { user, checked, setUser } = useAccount();
+  const settings = useCatalog((catalog) => catalog.settings);
+  const state = useLocation().state as { from?: string } | null;
+  const [registering, setRegistering] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (!checked) return <AccountCheck />;
+  if (user) return <Navigate to={firstPage(user, state?.from)} replace />;
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = (name: string) => String(form.get(name) ?? '').trim();
+    const password = String(form.get('password') ?? '');
+    if (registering && password !== String(form.get('confirmPassword'))) {
+      setProblem('The two passwords are different.');
+      return;
+    }
+    setBusy(true);
+    setProblem('');
+    try {
+      const result = await api<{ user: Account }>('POST', registering ? '/auth/register' : '/auth/login', registering
+        ? { name: value('name'), username: value('username'), email: value('email'), phone: value('phone'), password }
+        : { username: value('username'), password });
+      setUser(result.user);
+    } catch (error) {
+      setProblem(errorMessage(error));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="sign-in">
+      <div className="sign-in-photo" aria-hidden="true">{settings.homeHeroImage && <Photo src={settings.homeHeroImage} alt="" sizes="50vw" eager />}</div>
+      <main>
+        <Logo />
+        {forgot ? <ForgotPassword onBack={() => { setForgot(false); setProblem(''); }} /> : <>
+        <title>{`${registering ? 'Create an account' : 'Sign in'} | NOMAD Nepal`}</title>
+        <h1>{registering ? 'Create an account' : 'Sign in'}</h1>
+        <p>{registering ? 'It takes a minute. We remember your address and keep your orders together.' : 'Sign in to open the shop.'}</p>
+        <form className="stack" onSubmit={(event) => void submit(event)} key={String(registering)}>
+          {registering && <label className="field"><span>Full name</span><input name="name" autoComplete="name" required minLength={2} maxLength={100} /></label>}
+          {registering
+            ? <label className="field"><span>Username</span><input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={30} pattern=" *(?:[A-Za-z0-9_]|-)+ *" title="Letters, numbers, - and _ only" /></label>
+            : <label className="field"><span>Username or email</span><input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={254} /></label>}
+          {registering && <>
+            <label className="field"><span>Email</span><input name="email" type="email" autoComplete="email" required maxLength={254} /></label>
+            <label className="field"><span>Mobile number</span><input name="phone" type="tel" autoComplete="tel" required pattern="(\+977(?:-| )?)?9[78][0-9]{8}" title="10 digits, starting with 97 or 98" placeholder="98XXXXXXXX" /></label>
+          </>}
+          <label className="field"><span>Password</span><PasswordInput name="password" autoComplete={registering ? 'new-password' : 'current-password'} required minLength={registering ? 8 : 1} maxLength={72} />
+            {registering && <small>At least 8 characters, with a capital letter, a small letter and a number.</small>}</label>
+          {registering && <label className="field"><span>Password again</span><PasswordInput name="confirmPassword" autoComplete="new-password" required maxLength={72} /></label>}
+          {problem && <p className="error" role="alert">{problem}</p>}
+          <button type="submit" className="button button-dark" disabled={busy}>{busy ? 'One moment…' : registering ? 'Create account' : 'Sign in'}</button>
+          {!registering && <button type="button" className="text-button" onClick={() => setForgot(true)}>Forgot your password?</button>}
+        </form>
+        <p>{registering ? 'Already have an account?' : 'New here?'} <button type="button" className="text-button" onClick={() => { setRegistering(!registering); setProblem(''); }}>{registering ? 'Sign in' : 'Create an account'}</button></p>
+        </>}
+        <Help />
+      </main>
+    </div>
   );
 }
 
