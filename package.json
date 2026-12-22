@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "tsx scripts/sanity-token.ts",
     "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
     "dev:all": "concurrently -k \"npm:dev\" \"npm:studio:dev\"",
     "dev:web": "vite",
@@ -18,7 +19,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "admin:promote": "tsx scripts/promote-admin.ts"
+    "admin:promote": "tsx scripts/promote-admin.ts",
+    "sanity:token": "tsx scripts/sanity-token.ts"
   },
   "dependencies": {
     "@neon/config": "^1.14.20",
