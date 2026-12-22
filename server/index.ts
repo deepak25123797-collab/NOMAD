@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { catalogRouter } from './catalog.js';
 import { customersRouter, stillWaiting } from './customers.js';
 import { keepAwake, readOrigins } from './hosting.js';
+import { checkSanityToken, sanityTokenState } from './inventory.js';
 import { ordersRouter } from './orders.js';
 import { shopperRouter } from './shopper.js';
 import { firstIssue, phoneSchema } from './validation.js';
@@ -335,7 +336,7 @@ app.use('/api', ordersRouter({ prisma, getSession, requireAdmin }));
 /** The numbers on the admin menu: what is waiting for the owner. */
 app.get('/api/admin/waiting', requireAdmin, async (_request, response) => {
   const [orders, passwords] = await Promise.all([prisma.order.count({ where: { status: 'PENDING' } }), prisma.user.count({ where: stillWaiting() })]);
-  response.json({ orders, passwords });
+  response.json({ orders, passwords, sanityToken: sanityTokenState() });
 });
 app.use('/api/admin/customers', customersRouter({ prisma, requireAdmin }));
 app.use('/api/admin', catalogRouter(requireAdmin));
@@ -385,6 +386,10 @@ app.use((_error: unknown, _request: express.Request, response: express.Response,
 const server = app.listen(port, () => {
   console.log(`Account API listening on port ${port}`);
 });
+// Warns the owner in admin if the Sanity token stops working. Sanity tokens do not expire, so there is nothing to renew:
+// this only notices one that was deleted or changed. Checked at start-up and every six hours.
+void checkSanityToken();
+setInterval(() => void checkSanityToken(), 6 * 60 * 60 * 1000).unref();
 if (process.env.KEEP_AWAKE === 'true' && process.env.RENDER_EXTERNAL_URL) keepAwake(process.env.RENDER_EXTERNAL_URL);
 
 async function shutdown() {

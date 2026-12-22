@@ -246,7 +246,7 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
         return;
       }
       if (error instanceof InventoryNotConfiguredError) {
-        response.status(503).json({ error: 'Ordering is not switched on yet. Please contact the shop.' });
+        response.status(503).json({ error: 'Ordering is paused for a moment. Please try again later, or message us on WhatsApp to order.' });
         return;
       }
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002' && await answerWithExisting()) return;

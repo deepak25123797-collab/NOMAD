@@ -13,9 +13,9 @@ import { inStudio } from './studio';
 
 function AdminPage() {
   /** New orders, and customers who forgot their password. Shown on the menu, whichever page is open. */
-  const [waiting, setWaiting] = useState({ orders: 0, passwords: 0 });
+  const [waiting, setWaiting] = useState<{ orders: number; passwords: number; sanityToken?: string }>({ orders: 0, passwords: 0 });
   // Only numbers on the menu, so a failed check is left for the next one.
-  const countWaiting = useCallback(() => void api<{ orders: number; passwords: number }>('GET', '/admin/waiting')
+  const countWaiting = useCallback(() => void api<{ orders: number; passwords: number; sanityToken?: string }>('GET', '/admin/waiting')
     .then(setWaiting, () => undefined), []);
 
   useEffect(() => {
@@ -44,6 +44,11 @@ function AdminPage() {
         </div>
       </header>
       <main>
+        {(waiting.sanityToken === 'rejected' || waiting.sanityToken === 'missing') && <p className="admin-alert" role="alert">
+          <strong>{waiting.sanityToken === 'rejected' ? 'Sanity refused the shop\'s token.' : 'The shop has no Sanity token.'}</strong>{' '}
+          Customers can still browse, but orders and changes here are paused. In Sanity, open API, Tokens, add a token with
+          Editor permission, and paste it into SANITY_API_TOKEN in the Render settings. The shop restarts by itself.
+        </p>}
         <Routes>
           <Route index element={<AdminOrders onHandled={countWaiting} />} />
           <Route path="items" element={<AdminProductList />} />

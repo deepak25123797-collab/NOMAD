@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
-import { isRevisionConflict, sanityClient, sanityWriteClient } from './inventory.js';
+import { isRevisionConflict, isTokenRejected, noteTokenResult, sanityClient, sanityWriteClient } from './inventory.js';
 import { firstIssue } from './validation.js';
 
 const productGroups: Record<string, string> = {
@@ -319,6 +319,16 @@ export function catalogRouter(requireAdmin: express.RequestHandler) {
       .patch(id, (patch) => patch.set(set).unset(unset))
       .commit();
     response.json({ settings: await sanityClient.fetch(settingsQuery) });
+  });
+
+  // Any change refused because of the token gets a clear answer instead of "Something went wrong".
+  router.use((error: unknown, _request: express.Request, response: express.Response, next: express.NextFunction) => {
+    noteTokenResult(error);
+    if (!isTokenRejected(error)) {
+      next(error);
+      return;
+    }
+    response.status(503).json({ error: 'Sanity refused the shop\'s token, so changes cannot be saved. Make a new Editor token in Sanity and put it in SANITY_API_TOKEN in the server settings. The shop itself keeps working.' });
   });
 
   return router;

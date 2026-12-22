@@ -29,6 +29,40 @@ export type StockLine = { productId: string; colour: string; size: string; quant
 export class OutOfStockError extends Error {}
 export class InventoryNotConfiguredError extends Error {}
 
+/** Sanity answered that the token is wrong, deleted or lacks permission. Only a new token in the server settings fixes it. */
+export function isTokenRejected(error: unknown) {
+  return typeof error === 'object' && error !== null && 'statusCode' in error && (error.statusCode === 401 || error.statusCode === 403);
+}
+
+export type TokenState = 'missing' | 'working' | 'rejected' | 'unchecked';
+let tokenState: TokenState = sanityWriteClient ? 'unchecked' : 'missing';
+export const sanityTokenState = () => tokenState;
+/** Called whenever a Sanity write succeeds or is refused, so the admin warning is always current. */
+export function noteTokenResult(error?: unknown) {
+  if (!sanityWriteClient) return;
+  if (!error) tokenState = 'working';
+  else if (isTokenRejected(error)) {
+    if (tokenState !== 'rejected') console.error('SANITY_API_TOKEN was refused by Sanity. Make a new Editor token in Sanity and put it in the server settings.');
+    tokenState = 'rejected';
+  }
+}
+
+/**
+ * Asks Sanity whether the token still works. Tokens never expire on their own: they only stop working when
+ * someone deletes them in Sanity, so a check at start-up and every few hours is enough to warn the owner early.
+ */
+export async function checkSanityToken() {
+  if (!sanityWriteClient) return;
+  try {
+    // Draft documents are only visible to a valid token, so this fails with 401 or 403 when the token is bad.
+    await sanityWriteClient.fetch('count(*[_id in path("drafts.**")][0...1])', {}, { perspective: 'raw' });
+    noteTokenResult();
+  } catch (error) {
+    // Network trouble says nothing about the token, so only a clear refusal changes the state.
+    noteTokenResult(error);
+  }
+}
+
 export function isRevisionConflict(error: unknown) {
   return typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 409;
 }
@@ -47,6 +81,19 @@ const TRIES_WITH_DRAFT = 3;
  */
 export async function adjustInventory(lines: StockLine[], direction: -1 | 1): Promise<number> {
   if (!sanityWriteClient) throw new InventoryNotConfiguredError();
+  try {
+    const skipped = await changeStock(sanityWriteClient, lines, direction);
+    noteTokenResult();
+    return skipped;
+  } catch (error) {
+    noteTokenResult(error);
+    // A refused token means stock cannot be changed: the same as having no token, so orders get the same clear answer.
+    if (isTokenRejected(error)) throw new InventoryNotConfiguredError('Sanity refused the token.', { cause: error });
+    throw error;
+  }
+}
+
+async function changeStock(writer: NonNullable<typeof sanityWriteClient>, lines: StockLine[], direction: -1 | 1): Promise<number> {
   const grouped = new Map<string, StockLine>();
   for (const line of lines) {
     const key = JSON.stringify([line.productId, line.colour, line.size]);
@@ -55,7 +102,7 @@ export async function adjustInventory(lines: StockLine[], direction: -1 | 1): Pr
   const ids = [...new Set([...grouped.values()].map(({ productId }) => productId))];
 
   for (let attempt = 0; attempt < TRIES; attempt += 1) {
-    const products: InventoryProduct[] = await sanityWriteClient.fetch<InventoryProduct[]>(
+    const products: InventoryProduct[] = await writer.fetch<InventoryProduct[]>(
       '*[_type == "product" && _id in $ids] { _id, _rev, title, isActive, colorVariants[] { _key, name, stockBySize[] { size, quantity } } }',
       { ids: ids.flatMap((id) => [id, `drafts.${id}`]) },
       { perspective: 'raw' }
@@ -103,7 +150,7 @@ export async function adjustInventory(lines: StockLine[], direction: -1 | 1): Pr
     }
     if (updates.size === 0) return skipped;
 
-    const transaction = sanityWriteClient.transaction();
+    const transaction = writer.transaction();
     for (const [id, { rev, set }] of updates) {
       transaction.patch(id, (patch) => patch.ifRevisionId(rev).set(set));
     }
