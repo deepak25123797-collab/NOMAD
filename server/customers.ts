@@ -5,7 +5,7 @@ import express from 'express';
 
 /** Older requests are dropped: the customer remembered it, or it was never them. They can always ask again. */
 const REQUEST_LASTS_MS = 7 * 24 * 60 * 60 * 1000;
-const stillWaiting = () => ({ role: 'CUSTOMER' as const, passwordResetAskedAt: { gte: new Date(Date.now() - REQUEST_LASTS_MS) } });
+export const stillWaiting = () => ({ role: 'CUSTOMER' as const, passwordResetAskedAt: { gte: new Date(Date.now() - REQUEST_LASTS_MS) } });
 
 // No characters that look alike (0 o, 1 l i), because people type this from a message.
 const READABLE = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -42,10 +42,6 @@ export function customersRouter({ prisma, requireAdmin }: { prisma: PrismaClient
       customers: [...waiting, ...others].map(({ _count, passwordResetAskedAt: askedAt, ...customer }) =>
         ({ ...customer, orders: _count.orders, askedAt: askedAt && askedAt.getTime() >= oldest ? askedAt : null }))
     });
-  });
-
-  router.get('/waiting', async (_request, response) => {
-    response.json({ waiting: await prisma.user.count({ where: stillWaiting() }) });
   });
 
   // The password leaves the server once, in this answer. Only its hash is stored, and the new hash

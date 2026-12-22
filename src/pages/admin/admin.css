@@ -3,7 +3,8 @@
 .admin-header nav a { padding: 8px 0 4px; border-bottom: 3px solid transparent; font-weight: 500; }
 .admin-header nav a.active { border-color: #fff; }
 .admin-header nav b { display: inline-block; min-width: 22px; margin-left: 6px; padding: 4px 6px 2px; border-radius: 5px; background: var(--color-plate); font-size: 14px; line-height: 1.1; text-align: center; }
-.admin-header > div { display: flex; gap: 18px; }
+.admin-header > div { display: flex; align-items: center; gap: 18px; }
+.admin-header .button { min-height: 38px; padding: 5px 14px 2px; }
 .admin-header .text-button:hover { color: #fff; }
 .admin > main { max-width: 1240px; margin: 0 auto; padding: 28px var(--gutter) 96px; }
 .admin-title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
@@ -45,8 +46,15 @@
 .add-section .field { flex: 0 1 300px; margin: 0; }
 .add-section .error { flex-basis: 100%; margin: 0; }
 .admin-section { margin-top: 34px; border-top: 2px solid var(--color-ink); scroll-margin-top: 80px; }
-.admin-section > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 14px 0 6px; }
-.admin-section > div a, .item-name a { text-decoration: underline; text-underline-offset: 3px; }
+.admin-section > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 16px; padding: 14px 0 6px; }
+.admin-section h2 { display: flex; align-items: center; }
+.icon-button { display: grid; width: 40px; height: 40px; place-items: center; border-radius: var(--radius); color: var(--color-muted); }
+.admin-section h2 .icon-button:first-of-type { margin-left: 6px; }
+.icon-button:hover { background: var(--color-tarmac); color: var(--color-ink); }
+.icon-button svg { width: 18px; }
+.admin-section .add-section input { width: 220px; }
+.slip-items a:hover { color: var(--color-plate); }
+.slip-items a, .admin-section > div a, .item-name a { text-decoration: underline; text-underline-offset: 3px; }
 .item-row { display: grid; grid-template-columns: 64px minmax(150px, 1fr) auto 190px; align-items: center; gap: 12px 18px; padding: 12px 0; border-bottom: 1px solid var(--color-line); }
 .item-row > :first-child { width: 64px; height: 80px; object-fit: cover; }
 .item-name a { display: block; font-weight: 600; }
@@ -71,6 +79,8 @@
 input[type='color'] { width: 48px; height: 48px; }
 .photo-picker label { display: grid; gap: 8px; text-decoration: underline; text-underline-offset: 3px; }
 .photo-picker label > :first-child { width: 100%; max-width: 300px; aspect-ratio: 4 / 5; object-fit: cover; }
+.photo-picker + p + .photo-picker { margin-top: 20px; }
+.photo-picker + p + .photo-picker label > :first-child { max-width: 140px; }
 .photo-picker input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .photo-picker label:focus-within { outline: 3px solid var(--color-ink); outline-offset: 2px; }
 .editor-colours .photo-picker { display: flex; align-items: center; gap: 12px; }
@@ -92,7 +102,7 @@ input[type='color'] { width: 48px; height: 48px; }
   .editor-colours > div { grid-template-columns: 48px 1fr; }
   .editor-colours .photo-picker { grid-column: 1 / -1; }
 }
-@media (max-width: 560px) { .editor-pair { grid-template-columns: 1fr; } .admin-header { justify-content: space-between; } .stock-colour { width: 100%; min-height: 0; } .admin-title input { flex: 1; width: 0; } .admin-header nav { order: 3; flex: 1 0 100%; gap: 12px; font-size: 16px; white-space: nowrap; } .admin-header nav b { margin-left: 4px; } }
+@media (max-width: 560px) { .editor-pair { grid-template-columns: 1fr; } .admin-header { justify-content: space-between; } .stock-colour { width: 100%; min-height: 0; } .admin-title input { order: 3; width: 100%; } .admin-header nav { order: 3; flex: 1 0 100%; justify-content: space-between; gap: 4px; font-size: 16px; white-space: nowrap; } .admin-header nav b { margin-left: 4px; } }
 
 .qr-picker { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 18px; }
 .qr-picker svg { display: block; border: 1px solid var(--color-line); }

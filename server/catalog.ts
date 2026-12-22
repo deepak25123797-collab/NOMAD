@@ -33,6 +33,9 @@ const productSchema = z.object({
   category: sectionName,
   description: z.string().trim().min(10, 'Write at least a sentence about the item.').max(1500, 'That description is too long.'),
   features: z.array(z.string().trim().min(1).max(100, 'Keep each detail under 100 characters.')).max(8, 'Use at most 8 details.'),
+  // These two are left as they are when they are not sent.
+  searchTerms: z.array(z.string().trim().min(1).max(60, 'Keep each search word under 60 characters.')).max(20, 'Use at most 20 search words.').optional(),
+  hoverImageId: imageId.nullable().optional(),
   sizes: z.array(z.string().trim().min(1).max(30)).max(20),
   isActive: z.boolean(),
   isNewArrival: z.boolean(),
@@ -62,7 +65,7 @@ const text = (max: number) => z.string().trim().max(max, `Keep that under ${max}
 const link = z.union([z.literal(''), z.string().trim().max(300).regex(/^https:\/\/\S+$/, 'Links must start with https://')]);
 const walletNumber = z.union([z.literal(''), z.string().trim().regex(/^9\d{9}$/, 'A wallet number has 10 digits and starts with 9.')]);
 const settingsSchema = z.object({
-  announcement: text(180), homeHeroTitle: text(120), homeHeroEyebrow: text(120), homeHeroCta: text(60),
+  announcement: text(180), homeHeroImageAlt: text(180), homeHeroTitle: text(120), homeHeroEyebrow: text(120), homeHeroCta: text(60),
   homeArrivalsTitle: text(120), lookbookTitle: text(120), storyHeading: text(120), storyBody: text(2000),
   contactTitle: text(120), contactBody: text(500), contactPhone: text(30),
   whatsappNumber: z.union([z.literal(''), z.string().trim().regex(/^\+?[\d -]{8,20}$/, 'Enter a valid WhatsApp number.')]),
@@ -75,8 +78,9 @@ const settingsSchema = z.object({
 }).partial();
 
 const productProjection = `{
-  "id": _id, "rev": _rev, title, "slug": slug.current, price, category, description, features, sizes, isActive, isNewArrival, colours,
+  "id": _id, "rev": _rev, title, "slug": slug.current, price, category, description, features, searchTerms, sizes, isActive, isNewArrival, colours,
   "imageId": mainImage.asset._ref, "image": mainImage.asset->url,
+  "hoverImageId": hoverImage.asset._ref, "hoverImage": hoverImage.asset->url,
   "variants": colorVariants[] { "key": _key, name, hex, "imageId": image.asset._ref, "image": image.asset->url, "stock": stockBySize[] { size, quantity } }
 }`;
 const settingsQuery = `*[_type == "siteSettings"][0] {
@@ -85,7 +89,7 @@ const settingsQuery = `*[_type == "siteSettings"][0] {
 }`;
 
 type StoredImage = { asset?: { _ref?: string } };
-type StoredProduct = { _rev: string; mainImage?: StoredImage; colorVariants?: Array<{ _key: string; image?: StoredImage }> };
+type StoredProduct = { _rev: string; category?: string; mainImage?: StoredImage; hoverImage?: StoredImage; colorVariants?: Array<{ _key: string; image?: StoredImage }> };
 const newKey = () => randomUUID().slice(0, 12);
 // Keeping the stored object when the photo is unchanged preserves any crop or focus point set in Sanity.
 const imageField = (id: string, stored?: StoredImage) =>
@@ -100,7 +104,9 @@ function productFields(input: z.infer<typeof productSchema>, stored?: StoredProd
       title: input.title, price: input.price, category: input.category, description: input.description,
       features: input.features, sizes: input.sizes, isActive: input.isActive, isNewArrival: input.isNewArrival,
       ...(group ? { productGroup: group } : {}),
+      ...(input.searchTerms ? { searchTerms: [...new Set(input.searchTerms)] } : {}),
       ...(input.imageId ? { mainImage: imageField(input.imageId, stored?.mainImage) } : {}),
+      ...(input.hoverImageId ? { hoverImage: imageField(input.hoverImageId, stored?.hoverImage) } : {}),
       colorVariants: input.variants.map((variant) => {
         const storedVariant = stored?.colorVariants?.find((entry) => entry._key === variant.key);
         // With a single colour, the main photo is the photo of that colour, so they change together.
@@ -113,8 +119,20 @@ function productFields(input: z.infer<typeof productSchema>, stored?: StoredProd
         };
       })
     },
-    unset: [...(group ? [] : ['productGroup']), ...(input.imageId ? [] : ['mainImage'])]
+    unset: [
+      // A renamed section keeps the group its items had. Moving an item to another section does not.
+      ...(group || stored?.category === input.category ? [] : ['productGroup']),
+      ...(input.imageId ? [] : ['mainImage']), ...(input.hoverImageId === null ? ['hoverImage'] : [])
+    ]
   };
+}
+
+/** JPG, PNG or WebP, judged by the file's signature bytes. */
+function isPhoto(file: Buffer) {
+  const jpg = file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff;
+  const png = file.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const webp = file.subarray(0, 4).toString('latin1') === 'RIFF' && file.subarray(8, 12).toString('latin1') === 'WEBP';
+  return jpg || png || webp;
 }
 
 /** Everything an admin can change without opening Sanity: products, photos and website text. */
@@ -143,13 +161,14 @@ export function catalogRouter(requireAdmin: express.RequestHandler) {
   }
   const sanity = sanityWriteClient;
 
-  const changeSections = async (change: (names: string[]) => string[]) => {
+  /** `also` adds changes that must succeed or fail together with the list. */
+  const changeSections = async (change: (names: string[]) => string[], also = (transaction: ReturnType<typeof sanity.transaction>) => transaction) => {
     await sanity.createIfNotExists({ _id: SECTION_LIST, _type: 'categoryList', names: Object.keys(productGroups) });
     for (let attempt = 0; ; attempt += 1) {
       const { rev, names } = await readSections();
       const next = change(names);
       try {
-        await sanity.patch(SECTION_LIST).ifRevisionId(rev ?? '').set({ names: next }).commit();
+        await also(sanity.transaction().patch(SECTION_LIST, (patch) => patch.ifRevisionId(rev ?? '').set({ names: next }))).commit();
         return next;
       } catch (error) {
         if (!isRevisionConflict(error) || attempt === 2) throw error;
@@ -174,6 +193,30 @@ export function catalogRouter(requireAdmin: express.RequestHandler) {
     response.json({ sections: (await readSections()).names });
   });
 
+  router.patch('/sections/:name', async (request, response) => {
+    const old = String(request.params.name);
+    const parsed = sectionName.safeParse(request.body?.name);
+    if (!parsed.success) {
+      response.status(400).json({ error: firstIssue(parsed.error, 'Type a name for the section.') });
+      return;
+    }
+    const name = parsed.data;
+    const twin = (await readSections()).names.find((entry) => entry !== old && sectionKey(entry) === sectionKey(name));
+    if (twin) {
+      response.status(409).json({ error: `${twin} is already a section. Choose another name.` });
+      return;
+    }
+    // Drafts count too: publishing one would bring the old name back.
+    const items = await sanity.fetch<string[]>('*[_type == "product" && category == $old]._id', { old }, { perspective: 'raw' });
+    // The standard sections say what kind of clothing they hold. The items remember it under the new name.
+    const group = productGroups[old];
+    const sections = await changeSections(
+      (names) => names.includes(old) ? names.map((entry) => entry === old ? name : entry) : [...names, name],
+      (transaction) => items.reduce((all, id) => all.patch(id, (patch) => group ? patch.set({ category: name }).setIfMissing({ productGroup: group }) : patch.set({ category: name })), transaction)
+    );
+    response.json({ sections });
+  });
+
   router.delete('/sections/:name', async (request, response) => {
     const name = String(request.params.name);
     // Drafts count too: publishing one would bring the section back.
@@ -188,6 +231,11 @@ export function catalogRouter(requireAdmin: express.RequestHandler) {
   router.post('/images', express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '10mb' }), async (request, response) => {
     if (!Buffer.isBuffer(request.body) || request.body.length === 0) {
       response.status(400).json({ error: 'Choose a JPG, PNG or WebP photo.' });
+      return;
+    }
+    // The browser's label can be anything, so the file's own first bytes must say it is a photo.
+    if (!isPhoto(request.body)) {
+      response.status(400).json({ error: 'That file is not a JPG, PNG or WebP photo.' });
       return;
     }
     const asset = await sanity.assets.upload('image', request.body, { contentType: request.get('content-type') });
@@ -218,7 +266,7 @@ export function catalogRouter(requireAdmin: express.RequestHandler) {
       response.status(400).json({ error: firstIssue(parsed.error, 'Check the item details.') });
       return;
     }
-    const stored = await sanityClient.fetch<StoredProduct | null>('*[_type == "product" && _id == $id][0] { _rev, mainImage, colorVariants }', { id });
+    const stored = await sanityClient.fetch<StoredProduct | null>('*[_type == "product" && _id == $id][0] { _rev, category, mainImage, hoverImage, colorVariants }', { id });
     if (!stored) {
       response.status(404).json({ error: 'This item no longer exists.' });
       return;

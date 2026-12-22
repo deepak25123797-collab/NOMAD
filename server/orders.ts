@@ -44,7 +44,8 @@ const orderFields = {
 
 type OrderRow = { items: Array<{ sanityProductId: string; colourSnapshot: string; sizeSnapshot: string; quantity: number }> };
 
-const lastTenDigits = (phone: string) => phone.replace(/\D/g, '').slice(-10);
+const MAX_WAITING_ORDERS = 5;
+const lastTenDigits =(phone: string) => phone.replace(/\D/g, '').slice(-10);
 
 /** Puts an order's items back on the shelf. Never throws: the cancel itself has already happened. */
 async function returnStock(order: OrderRow): Promise<boolean> {
@@ -155,6 +156,13 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
       return true;
     };
     if (await answerWithExisting()) return;
+
+    // Each order holds stock until the shop handles it. Without a cap, one account could empty the shelves with fake orders.
+    const waiting = await prisma.order.count({ where: { userId, status: 'PENDING' } });
+    if (waiting >= MAX_WAITING_ORDERS) {
+      response.status(429).json({ error: `You already have ${waiting} orders waiting for the shop. Please wait until they are confirmed, or cancel one.` });
+      return;
+    }
 
     const ids = [...new Set(input.items.map((item) => item.productId))];
     const products = await sanityClient.fetch<Array<{

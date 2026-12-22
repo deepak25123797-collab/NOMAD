@@ -15,6 +15,7 @@ const GROUPS: Array<{ title: string; photo?: { id: string; url: string; label: s
     title: 'Front page',
     photo: { id: 'homeHeroImageId', url: 'homeHeroImageUrl', label: 'front page photo' },
     fields: [
+      { name: 'homeHeroImageAlt', label: 'What the photo shows', hint: 'Read out to people who cannot see it.' },
       { name: 'announcement', label: 'Line at the very top' },
       { name: 'homeHeroTitle', label: 'Headline' },
       { name: 'homeHeroEyebrow', label: 'Small line under the headline' },

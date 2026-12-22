@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Heart, Menu, Search, ShoppingBag, User } from 'lucide-react';
+import { Heart, LogOut, Menu, Search, ShoppingBag, User } from 'lucide-react';
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router-dom';
 import { FREE_DELIVERY_FROM, formatNpr } from '../lib/pricing';
 import { matchesSearch } from '../lib/search';
@@ -8,6 +8,7 @@ import BagLines from './BagLines';
 import Drawer from './Drawer';
 import Photo from './Photo';
 import { Logo } from './Plate';
+import SignOutButton from './SignOutButton';
 
 function Header() {
   const settings = useCatalog((state) => state.settings);
@@ -41,6 +42,7 @@ function Header() {
           <Link to="/account" className="icon-button wide-only" aria-label="Your account"><User /></Link>
           <Link to="/saved" className="icon-button wide-only" aria-label={`Saved items, ${saved}`}><Heart />{saved > 0 && <b>{saved}</b>}</Link>
           <button type="button" className="icon-button" aria-label={`Bag, ${count} ${count === 1 ? 'item' : 'items'}`} aria-haspopup="dialog" onClick={() => { clearJustAdded(); open('bag'); }}><ShoppingBag />{count > 0 && <b>{count}</b>}</button>
+          {user && <SignOutButton label={<><LogOut />Sign out</>} className="header-text wide-only" />}
         </div>
       </header>
     </>
@@ -53,7 +55,9 @@ function MenuDrawer({ onClose }: { onClose: () => void }) {
   const user = useAccount((state) => state.user);
   const saved = useShopper((state) => state.saved.length);
   return (
-    <Drawer title="Menu" side="left" onClose={onClose}>
+    <Drawer title="Menu" side="left" onClose={onClose} footer={user && <>
+      <SignOutButton label={<><LogOut />Sign out</>} className="button button-line menu-sign-out" />
+    </>}>
       <nav className="menu-sections" aria-label="Sections">
         <Link to="/new-arrivals">New in</Link>
         {sections.map(({ name, slug, items }) => (

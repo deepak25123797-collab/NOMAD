@@ -1,10 +1,12 @@
 import { AddIcon } from '@sanity/icons/Add';
+import { BasketIcon } from '@sanity/icons/Basket';
 import { map } from 'rxjs';
 import { defineConfig } from 'sanity';
 import { structureTool } from 'sanity/structure';
 import { ALL_PRODUCTS, API_VERSION, categoriesQuery, categoryId, namesOf } from './categories';
 import type { StoredCategories } from './categories';
 import { CategoryManager } from './components/CategoryManager';
+import { ShopAdmin } from './components/ShopAdmin';
 import { product, productColorVariant, productStockLevel } from './schemas/product';
 import { siteSettings } from './schemas/siteSettings';
 
@@ -25,7 +27,9 @@ export default defineConfig({
   basePath: '/studio',
   projectId: 'mivmcb1n',
   dataset: 'production',
+  tools: (existing) => [...existing, { name: 'orders', title: 'Orders', icon: BasketIcon, component: ShopAdmin }],
   plugins: [structureTool({
+    title: 'Items and website',
     structure: (S, { documentStore }) => S.list()
       .title('NOMAD content')
       .items([

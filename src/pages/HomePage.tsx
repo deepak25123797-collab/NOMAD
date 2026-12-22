@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import Photo from '../components/Photo';
 import ProductCard from '../components/ProductCard';
+import SectionSlider from '../components/SectionSlider';
 import { isSoldOut } from '../data';
 import { FREE_DELIVERY_FROM, formatNpr, OUTSIDE_DELIVERY, VALLEY_DELIVERY } from '../lib/pricing';
 import { useCatalog, useSections } from '../store';
@@ -37,20 +38,7 @@ function HomePage() {
         </div>
       </section>
 
-      {sections.length > 0 && <section className="band" aria-labelledby="sections">
-        <div className="heading-row"><h2 id="sections">Shop by section</h2></div>
-        <ul className="tiles">
-          {sections.map(({ name, slug, items }) => (
-            <li key={slug}>
-              <Link to={`/shop/${slug}`}>
-                <Photo src={items[0].image} focus={items[0].focus} alt="" sizes="(max-width: 700px) 60vw, 33vw" />
-                <strong>{name}</strong>
-                <span>{items.length} {items.length === 1 ? 'item' : 'items'}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>}
+      {sections.length > 0 && <SectionSlider sections={sections} />}
 
       <dl className="promises">
         <div><dt>Delivered across Nepal</dt><dd>{formatNpr(VALLEY_DELIVERY)} in Kathmandu Valley, {formatNpr(OUTSIDE_DELIVERY)} elsewhere. Free over {formatNpr(FREE_DELIVERY_FROM)}.</dd></div>

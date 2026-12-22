@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import Photo from '../../components/Photo';
 import { Plate, StatusTag } from '../../components/Plate';
@@ -6,8 +7,9 @@ import { optionLabel, paymentLabel, streetLine } from '../../data';
 import type { Order, OrderStatus } from '../../data';
 import { api, errorMessage } from '../../lib/api';
 import { formatNpr } from '../../lib/pricing';
+import { inStudio, openInStudio } from './studio';
 
-type AdminOrder = Order & { user: { id: string; name: string; email: string } | null };
+type AdminOrder = Omit<Order, 'items'> & { items: Array<Order['items'][number] & { sanityProductId: string }>; user: { id: string; name: string; email: string } | null };
 
 const TABS: Array<{ id: string; label: string; statuses: OrderStatus[]; empty: string }> = [
   { id: 'new', label: 'New', statuses: ['PENDING'], empty: 'No new orders. They appear here as soon as someone orders.' },
@@ -15,12 +17,14 @@ const TABS: Array<{ id: string; label: string; statuses: OrderStatus[]; empty: s
   { id: 'delivered', label: 'Delivered', statuses: ['DELIVERED'], empty: 'No delivered orders yet.' },
   { id: 'cancelled', label: 'Cancelled', statuses: ['CANCELLED'], empty: 'No cancelled orders.' }
 ];
-const STOCK_WARNING = 'The stock could not be put back for every item. Check the numbers under Items.';
+const STOCK_WARNING = 'The stock could not be put back for every item. Check the stock of those items.';
 
-function AdminOrders() {
+function AdminOrders({ onHandled }: { onHandled: () => void }) {
   const [orders, setOrders] = useState<AdminOrder[] | null>(null);
-  const [tab, setTab] = useState('new');
-  const [search, setSearch] = useState('');
+  // Kept in the address, so other pages can link to one person's orders and Back returns to the same list.
+  const [params, setParams] = useSearchParams();
+  const search = params.get('find') ?? '';
+  const tab = params.get('tab') ?? 'new';
   const [notice, setNotice] = useState({ text: '', isError: false });
   const [busyId, setBusyId] = useState('');
   const [asking, setAsking] = useState<{ order: AdminOrder; action: 'cancel' | 'delete' } | null>(null);
@@ -43,6 +47,7 @@ function AdminOrders() {
     setOrders((current) => current?.map((item) => item.id === order.id ? { ...item, status } : item) ?? null);
     const done = { CONFIRMED: 'confirmed. It is now under To deliver.', DELIVERED: 'marked as delivered.', CANCELLED: 'cancelled.' }[status];
     setNotice({ text: `${order.orderNumber} ${done}${result.stockReturned ? '' : ` ${STOCK_WARNING}`}`, isError: !result.stockReturned });
+    onHandled();
   };
   const setPaid = async (order: AdminOrder, paid: boolean) => {
     setBusyId(order.id);
@@ -71,24 +76,25 @@ function AdminOrders() {
     const result = await api<{ stockReturned: boolean }>('DELETE', `/admin/orders/${order.id}`);
     setOrders((current) => current?.filter(({ id }) => id !== order.id) ?? null);
     setNotice({ text: `${order.orderNumber} deleted.${result.stockReturned ? '' : ` ${STOCK_WARNING}`}`, isError: !result.stockReturned });
+    onHandled();
   };
 
   const query = search.trim().toLowerCase();
-  const current = TABS.find(({ id }) => id === tab)!;
+  const current = TABS.find(({ id }) => id === tab) ?? TABS[0];
   const shown = (orders ?? []).filter((order) => query
-    ? [order.orderNumber, order.shippingAddress.fullName, order.shippingAddress.phone, order.user?.email ?? ''].some((value) => value.toLowerCase().includes(query))
+    ? [order.orderNumber, order.shippingAddress.fullName, order.shippingAddress.phone, order.user?.email ?? '', ...order.items.map(({ titleSnapshot }) => titleSnapshot)].some((value) => value.toLowerCase().includes(query))
     : current.statuses.includes(order.status));
 
   return (
     <>
       <div className="admin-title">
         <h1>Orders</h1>
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find by name, phone or order number" aria-label="Find an order" />
+        <input type="search" value={search} onChange={(event) => setParams(event.target.value ? { find: event.target.value } : {}, { replace: true })} placeholder="Find by customer, item or number" aria-label="Find an order" />
         <button type="button" className="button button-line" onClick={() => void load()}>Refresh</button>
       </div>
       <div className="admin-tabs" role="group" aria-label="Order status">
         {TABS.map(({ id, label, statuses }) => (
-          <button type="button" key={id} aria-pressed={!query && id === tab} onClick={() => { setTab(id); setSearch(''); }}>
+          <button type="button" key={id} aria-pressed={!query && id === current.id} onClick={() => setParams({ tab: id }, { replace: true })}>
             {label} <b>{orders?.filter(({ status }) => statuses.includes(status)).length ?? ''}</b>
           </button>
         ))}
@@ -121,7 +127,9 @@ function AdminOrders() {
                 {order.items.map((item) => (
                   <li key={item.id}>
                     <Photo src={item.imageSnapshot} alt="" sizes="56px" />
-                    <span><strong>{item.quantity} × {item.titleSnapshot}</strong>{optionLabel(item.sizeSnapshot, item.colourSnapshot)}</span>
+                    <span><strong>{item.quantity} × {inStudio
+                      ? <button type="button" className="text-button" onClick={() => openInStudio(item.sanityProductId)}>{item.titleSnapshot}</button>
+                      : <Link to={`/admin/items/${item.sanityProductId}`}>{item.titleSnapshot}</Link>}</strong>{optionLabel(item.sizeSnapshot, item.colourSnapshot)}</span>
                   </li>
                 ))}
               </ul>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { api, errorMessage } from '../../lib/api';
 import { whatsappLink } from '../../sanity/settings';
@@ -93,7 +94,9 @@ function AdminCustomers({ onHandled }: { onHandled: () => void }) {
               <a href={`tel:${customer.phone.replace(/[^\d+]/g, '')}`}>{customer.phone}</a>
               <span>{customer.email}</span>
             </div>
-            <span>{customer.orders === 1 ? '1 order' : `${customer.orders} orders`}</span>
+            {customer.orders > 0
+              ? <Link to={`/admin?find=${encodeURIComponent(customer.email)}`}>{customer.orders === 1 ? '1 order' : `${customer.orders} orders`}</Link>
+              : <span>No orders</span>}
             <button type="button" className={`button ${customer.askedAt ? 'button-red' : 'button-line'}`} onClick={() => setAsking(customer)}>New password</button>
           </li>
         ))}

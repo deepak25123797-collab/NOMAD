@@ -5,9 +5,19 @@ import { formatNpr } from '../lib/pricing';
 import { useCatalog } from '../store';
 
 const WALLETS = {
-  ESEWA: { name: 'eSewa', number: 'esewaNumber', code: 'esewaCode' },
-  KHALTI: { name: 'Khalti', number: 'khaltiNumber', code: 'khaltiCode' }
+  ESEWA: { name: 'eSewa', number: 'esewaNumber', code: 'esewaCode', picture: '/payments/esewa-qr.jpg' },
+  KHALTI: { name: 'Khalti', number: 'khaltiNumber', code: 'khaltiCode', picture: '/payments/khalti-qr.jpg' }
 } as const;
+
+/** The owner's own QR card, saved straight from the wallet app. Shown when no code was uploaded in Admin. */
+function WalletPicture({ src, wallet }: { src: string; wallet: string }) {
+  return (
+    <div className="wallet-code wallet-picture">
+      <img src={src} alt={`${wallet} QR code`} />
+      <a href={src} download={`nomad-${wallet.toLowerCase()}-qr.jpg`}>Save QR picture</a>
+    </div>
+  );
+}
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -53,13 +63,11 @@ function WalletPayment({ order }: { order: Order }) {
   if (!number) return null;
 
   return (
-    <section className={`wallet wallet-${wallet.name.toLowerCase()}${code ? '' : ' wallet-plain'}`} aria-labelledby="pay">
-      {code && <WalletCode code={code} wallet={wallet.name} />}
+    <section className={`wallet wallet-${wallet.name.toLowerCase()}`} aria-labelledby="pay">
+      {code ? <WalletCode code={code} wallet={wallet.name} /> : <WalletPicture src={wallet.picture} wallet={wallet.name} />}
       <div>
         <h2 id="pay">Pay {formatNpr(order.total)} with {wallet.name}</h2>
-        <p>{code
-          ? `Scan this code in the ${wallet.name} app and enter the amount. Shopping on the same phone? Send the money to the number below instead.`
-          : `Open the ${wallet.name} app, choose Send Money, and send the amount to this number.`}</p>
+        <p>Scan this QR code in the {wallet.name} app and enter the amount. Shopping on the same phone? Save the QR picture and open it from the app, or send the money to the number below.</p>
         <dl>
           <div><dt>{wallet.name} number</dt><dd>{number}</dd><CopyButton value={number} label={`${wallet.name} number`} /></div>
           {settings.walletName && <div><dt>Account name</dt><dd>{settings.walletName}</dd></div>}

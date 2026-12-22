@@ -43,7 +43,11 @@ model User {
   role                 UserRole  @default(CUSTOMER)
   /// When this customer said they forgot their password. Cleared once they have a new one.
   passwordResetAskedAt DateTime?
-  createdAt            DateTime  @default(now())
+  /// The shopper's bag: [{ productId, size, colour, quantity }]. Kept here so it survives signing out.
+  bag                  Json      @default("[]")
+  /// Product ids the shopper saved as favourites.
+  saved                String[]  @default([])
+  createdAt           DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
   addresses            Address[]
   orders               Order[]

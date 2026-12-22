@@ -8,11 +8,13 @@ import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
 import { z } from 'zod';
 import { catalogRouter } from './catalog.js';
-import { customersRouter } from './customers.js';
+import { customersRouter, stillWaiting } from './customers.js';
 import { keepAwake, readOrigins } from './hosting.js';
 import { ordersRouter } from './orders.js';
+import { shopperRouter } from './shopper.js';
 import { firstIssue, phoneSchema } from './validation.js';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -21,6 +23,8 @@ if (!databaseUrl) throw new Error('DATABASE_URL must be configured before starti
 if (!authSecret || authSecret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters.');
 
 const pool = new Pool({ connectionString: databaseUrl });
+// Neon closes connections that sit idle. Without this listener, Node treats that as an unhandled error and the whole shop stops.
+pool.on('error', (error) => console.error('Database connection dropped; a new one opens on the next request.', error.name));
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 const app = express();
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3001);
@@ -37,6 +41,28 @@ const clientDist = path.resolve(process.cwd(), 'dist');
 const studioDist = path.resolve(process.cwd(), 'studio/dist');
 
 app.disable('x-powered-by');
+// Standard browser protections: no framing (clickjacking), no MIME sniffing, HTTPS only, and a content policy that
+// lets the shop load scripts only from itself, so injected script cannot run. Studio is Sanity's own app and keeps its defaults.
+const shopHeaders = helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https://cdn.sanity.io'],
+      connectSrc: ["'self'", 'https://*.sanity.io'],
+      frameAncestors: ["'none'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null
+    }
+  },
+  strictTransportSecurity: process.env.NODE_ENV === 'production' ? { maxAge: 31536000 } : false
+});
+const studioHeaders = helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false });
+app.use((request, response, next) => (/^\/(studio|static)(\/|$)/.test(request.path) ? studioHeaders : shopHeaders)(request, response, next));
 // Without this, every visitor behind the host's proxy shares one rate limit.
 const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
 if (proxyHops > 0) app.set('trust proxy', proxyHops);
@@ -59,6 +85,17 @@ const authLimiter = rateLimit({
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: { error: 'Too many tries. Please wait 15 minutes.' }
+});
+// The limit above counts one connection. A password-guessing attack spread over many addresses is
+// caught here instead, by counting wrong passwords for each account.
+const accountLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (request) => `login:${String(request.body?.username ?? '').trim().toLowerCase().slice(0, 254)}`,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many wrong passwords for this account. Please wait 15 minutes.' }
 });
 const registerLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -213,7 +250,7 @@ app.post('/api/auth/register', registerLimiter, async (request, response) => {
   }
 });
 
-app.post('/api/auth/login', authLimiter, async (request, response) => {
+app.post('/api/auth/login', authLimiter, accountLoginLimiter, async (request, response) => {
   const parsed = loginSchema.safeParse(request.body);
   if (!parsed.success) {
     response.status(400).json({ error: 'Invalid username or password.' });
@@ -293,7 +330,13 @@ app.post('/api/auth/logout', (_request, response) => {
   response.status(204).end();
 });
 
+app.use('/api/shopper', shopperRouter({ prisma, getSession }));
 app.use('/api', ordersRouter({ prisma, getSession, requireAdmin }));
+/** The numbers on the admin menu: what is waiting for the owner. */
+app.get('/api/admin/waiting', requireAdmin, async (_request, response) => {
+  const [orders, passwords] = await Promise.all([prisma.order.count({ where: { status: 'PENDING' } }), prisma.user.count({ where: stillWaiting() })]);
+  response.json({ orders, passwords });
+});
 app.use('/api/admin/customers', customersRouter({ prisma, requireAdmin }));
 app.use('/api/admin', catalogRouter(requireAdmin));
 app.use('/api', (_request, response) => {
@@ -302,9 +345,15 @@ app.use('/api', (_request, response) => {
 
 if (process.env.NODE_ENV === 'production') {
   app.use('/static', express.static(path.join(studioDist, 'static')));
-  app.use('/studio', express.static(studioDist));
+  // Only the shop owner gets Studio. Anyone else goes to /admin, which asks for the owner's sign-in.
+  app.use('/studio', async (request, response, next) => {
+    const session = await getSession(request);
+    response.setHeader('Cache-Control', 'no-store');
+    if (session?.role === 'ADMIN') next();
+    else response.redirect('/admin');
+  }, express.static(studioDist, { cacheControl: false }));
   app.get(/^\/studio(?:\/.*)?$/, (_request, response, next) => {
-    response.sendFile(path.join(studioDist, 'index.html'), (error) => {
+    response.sendFile(path.join(studioDist, 'index.html'), { cacheControl: false }, (error) => {
       if (error) next(error);
     });
   });

@@ -196,7 +196,7 @@ export const product = defineType({
     defineField({
       name: 'colorVariants',
       title: 'Colours, photos and stock',
-      description: 'One card for each colour, with its own photo and stock. Publish soon after changing stock, so an order placed meanwhile is not undone.',
+      description: 'One card for each colour, with its own photo and stock. Orders placed while you are editing are taken off your numbers too.',
       type: 'array',
       of: [{ type: 'productColorVariant' }],
       components: { input: ColoursInput },

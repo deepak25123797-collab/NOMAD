@@ -2,19 +2,21 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes } from 'react-router-dom';
 import { Logo } from '../../components/Plate';
 import SignOutButton from '../../components/SignOutButton';
+import StudioLink from '../../components/StudioLink';
 import { api } from '../../lib/api';
 import './admin.css';
 import AdminCustomers from './AdminCustomers';
 import AdminOrders from './AdminOrders';
 import { AdminProductList, AdminProductEditor } from './AdminProducts';
 import AdminWebsite from './AdminWebsite';
+import { inStudio } from './studio';
 
 function AdminPage() {
-  /** How many customers forgot their password and are waiting for a new one. */
-  const [waiting, setWaiting] = useState(0);
-  // Only a number on the menu, so a failed check is left for the next one.
-  const countWaiting = useCallback(() => void api<{ waiting: number }>('GET', '/admin/customers/waiting')
-    .then((result) => setWaiting(result.waiting), () => undefined), []);
+  /** New orders, and customers who forgot their password. Shown on the menu, whichever page is open. */
+  const [waiting, setWaiting] = useState({ orders: 0, passwords: 0 });
+  // Only numbers on the menu, so a failed check is left for the next one.
+  const countWaiting = useCallback(() => void api<{ orders: number; passwords: number }>('GET', '/admin/waiting')
+    .then(setWaiting, () => undefined), []);
 
   useEffect(() => {
     countWaiting();
@@ -28,21 +30,22 @@ function AdminPage() {
     <div className="admin">
       <title>Admin | NOMAD Nepal</title>
       <header className="admin-header">
-        <Link to="/" aria-label="NOMAD Nepal, shop home"><Logo /></Link>
+        {!inStudio && <Link to="/" aria-label="NOMAD Nepal, shop home"><Logo /></Link>}
         <nav aria-label="Admin">
-          <NavLink to="/admin" end>Orders</NavLink>
-          <NavLink to="/admin/items">Items</NavLink>
-          <NavLink to="/admin/customers">Customers{waiting > 0 && <b title="Waiting for a new password">{waiting}</b>}</NavLink>
-          <NavLink to="/admin/website">Website</NavLink>
+          <NavLink to="/admin" end>Orders{waiting.orders > 0 && <b title="New orders">{waiting.orders}</b>}</NavLink>
+          {!inStudio && <NavLink to="/admin/items">Items</NavLink>}
+          <NavLink to="/admin/customers">Customers{waiting.passwords > 0 && <b title="Waiting for a new password">{waiting.passwords}</b>}</NavLink>
+          {!inStudio && <NavLink to="/admin/website">Website</NavLink>}
         </nav>
         <div>
-          <Link to="/">View shop</Link>
+          {!inStudio && <StudioLink className="button button-white" />}
+          <Link to="/" target={inStudio ? '_blank' : undefined}>View shop</Link>
           <SignOutButton />
         </div>
       </header>
       <main>
         <Routes>
-          <Route index element={<AdminOrders />} />
+          <Route index element={<AdminOrders onHandled={countWaiting} />} />
           <Route path="items" element={<AdminProductList />} />
           <Route path="items/:id" element={<AdminProductEditor />} />
           <Route path="customers" element={<AdminCustomers onHandled={countWaiting} />} />

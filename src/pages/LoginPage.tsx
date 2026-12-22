@@ -68,7 +68,7 @@ function ForgotPassword({ onBack }: { onBack: () => void }) {
 
 /** The first page everyone sees, customers and admins alike. */
 function LoginPage() {
-  const { user, checked, setUser } = useAccount();
+  const { user, checked, signedOut, setUser } = useAccount();
   const settings = useCatalog((catalog) => catalog.settings);
   const state = useLocation().state as { from?: string } | null;
   const [registering, setRegistering] = useState(false);
@@ -109,7 +109,8 @@ function LoginPage() {
         {forgot ? <ForgotPassword onBack={() => { setForgot(false); setProblem(''); }} /> : <>
         <title>{`${registering ? 'Create an account' : 'Sign in'} | NOMAD Nepal`}</title>
         <h1>{registering ? 'Create an account' : 'Sign in'}</h1>
-        <p>{registering ? 'It takes a minute. We remember your address and keep your orders together.' : 'Sign in to open the shop.'}</p>
+        <p>{registering ? 'It takes a minute. We remember your address and keep your orders together.' : state?.from?.startsWith('/admin') ? 'Sign in with the shop owner\'s account to see orders and customers.' : 'Sign in to open the shop.'}</p>
+        {signedOut && !registering && <p className="success" role="status">You are signed out.</p>}
         <form className="stack" onSubmit={(event) => void submit(event)} key={String(registering)}>
           {registering && <label className="field"><span>Full name</span><input name="name" autoComplete="name" required minLength={2} maxLength={100} /></label>}
           {registering

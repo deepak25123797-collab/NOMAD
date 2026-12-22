@@ -18,6 +18,7 @@ type InventoryProduct = {
   title: string;
   isActive?: boolean;
   colorVariants?: Array<{
+    _key: string;
     name: string;
     stockBySize?: Array<{ size: string; quantity: number }>;
   }>;
@@ -32,10 +33,17 @@ export function isRevisionConflict(error: unknown) {
   return typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 409;
 }
 
+// Each try fails if someone else changed the same item in that moment. The first few also keep an open Studio draft right.
+const TRIES = 8;
+const TRIES_WITH_DRAFT = 3;
+
 /**
  * Takes stock out of Sanity (-1) or puts it back (1), all lines in one transaction.
  * Taking stock fails if any line is short. Putting it back skips sizes, colours or
  * products that have since been removed, and returns how many lines were skipped.
+ *
+ * A change that is still unpublished in Studio (a draft) has its own copy of the stock. It is
+ * counted along, so publishing it later does not undo the orders placed since.
  */
 export async function adjustInventory(lines: StockLine[], direction: -1 | 1): Promise<number> {
   if (!sanityWriteClient) throw new InventoryNotConfiguredError();
@@ -46,10 +54,11 @@ export async function adjustInventory(lines: StockLine[], direction: -1 | 1): Pr
   }
   const ids = [...new Set([...grouped.values()].map(({ productId }) => productId))];
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < TRIES; attempt += 1) {
     const products: InventoryProduct[] = await sanityWriteClient.fetch<InventoryProduct[]>(
-      '*[_type == "product" && _id in $ids] { _id, _rev, title, isActive, colorVariants[] { name, stockBySize[] { size, quantity } } }',
-      { ids }
+      '*[_type == "product" && _id in $ids] { _id, _rev, title, isActive, colorVariants[] { _key, name, stockBySize[] { size, quantity } } }',
+      { ids: ids.flatMap((id) => [id, `drafts.${id}`]) },
+      { perspective: 'raw' }
     );
     const byId = new Map(products.map((product) => [product._id, product]));
     const updates = new Map<string, { rev: string; set: Record<string, number> }>();
@@ -76,9 +85,21 @@ export async function adjustInventory(lines: StockLine[], direction: -1 | 1): Pr
           ? `${product.title} (size ${line.size}) has just sold out.`
           : `Only ${current} left of ${product.title} (size ${line.size}).`);
       }
-      const update = updates.get(product._id) ?? { rev: product._rev, set: {} };
-      update.set[`colorVariants[${variantIndex}].stockBySize[${stockIndex}].quantity`] = next;
-      updates.set(product._id, update);
+      const change = ({ _id, _rev }: InventoryProduct, variantAt: number, stockAt: number, quantity: number) => {
+        const update = updates.get(_id) ?? { rev: _rev, set: {} };
+        update.set[`colorVariants[${variantAt}].stockBySize[${stockAt}].quantity`] = quantity;
+        updates.set(_id, update);
+      };
+      change(product, variantIndex, stockIndex, next);
+
+      // Someone typing in Studio right now changes the draft again and again. The order matters more, so later tries leave it out.
+      const draft = attempt < TRIES_WITH_DRAFT ? byId.get(`drafts.${line.productId}`) : undefined;
+      const key = product.colorVariants?.[variantIndex]._key;
+      const draftVariant = draft?.colorVariants?.findIndex((entry) => entry._key === key) ?? -1;
+      const draftRows = draft?.colorVariants?.[draftVariant]?.stockBySize;
+      const draftStock = draftRows?.findIndex((entry) => entry.size === line.size) ?? -1;
+      const drafted = draftRows?.[draftStock]?.quantity;
+      if (draft && typeof drafted === 'number') change(draft, draftVariant, draftStock, Math.max(0, drafted + direction * line.quantity));
     }
     if (updates.size === 0) return skipped;
 
@@ -90,7 +111,7 @@ export async function adjustInventory(lines: StockLine[], direction: -1 | 1): Pr
       await transaction.commit();
       return skipped;
     } catch (error) {
-      if (isRevisionConflict(error) && attempt < 2) continue;
+      if (isRevisionConflict(error) && attempt < TRIES - 1) continue;
       throw error;
     }
   }

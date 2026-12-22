@@ -64,13 +64,13 @@ export const useAccount = create<AccountStore>()((set, get) => ({
   signedOut: false,
   unreachable: false,
   setUser: (user) => {
-    if (user) useShopper.getState().openFor(user.id);
+    if (user) void openListsFor(user.id);
     set({ user, signedOut: false });
   },
   load: async () => {
     try {
       const { user } = await api<{ user: Account }>('GET', '/auth/me');
-      useShopper.getState().openFor(user.id);
+      void openListsFor(user.id);
       set({ user, checked: true, unreachable: false });
     } catch (error) {
       // Only a clear "no" signs someone out. A dropped connection leaves them as they were.
@@ -79,8 +79,11 @@ export const useAccount = create<AccountStore>()((set, get) => ({
     }
   },
   signOut: async () => {
+    // Saved first: once signed out, the account can no longer be written to.
+    await saveLists();
     await api<void>('POST', '/auth/logout');
-    // The next person on this device must not see this person's orders.
+    // The bag and saved items now live in the account, so the next person on this device sees none of them.
+    listsLoadedFor = null;
     useShopper.getState().forgetPerson();
     set({ user: null, signedOut: true });
   }
@@ -111,6 +114,8 @@ type ShopperStore = {
   recentOrders: Array<{ orderNumber: string; phone: string }>;
   /** Whose bag this is. */
   owner: string | null;
+  /** Changed on this device and not yet saved to the account. */
+  dirty: boolean;
   add: (product: Product, size: string, colour: string) => void;
   setQuantity: (item: BagItem, quantity: number) => void;
   remove: (item: BagItem) => void;
@@ -119,9 +124,9 @@ type ShopperStore = {
   orderPlaced: (orderNumber: string, phone: string) => void;
   clearJustAdded: () => void;
   forgetPerson: () => void;
-  /** Keeps the bag for the same person, and gives someone else an empty one. */
-  openFor: (userId: string) => void;
 };
+
+type SavedShopper = Pick<ShopperStore, 'items' | 'saved' | 'viewed' | 'recentOrders' | 'owner' | 'dirty'>;
 
 export const useShopper = create<ShopperStore>()(persist((set) => ({
   items: [],
@@ -130,6 +135,7 @@ export const useShopper = create<ShopperStore>()(persist((set) => ({
   justAdded: null,
   recentOrders: [],
   owner: null,
+  dirty: false,
   add: (product, size, colour) => set((state) => {
     const picked = { productId: product.id, size, colour };
     const limit = Math.min(MAX_PER_ITEM, stockOf(product, colour, size));
@@ -137,34 +143,37 @@ export const useShopper = create<ShopperStore>()(persist((set) => ({
     if (existing && existing.quantity >= limit) return { justAdded: `You have all ${limit} we have of ${product.name}` };
     return {
       justAdded: `Added ${product.name}`,
+      dirty: true,
       items: existing
         ? state.items.map((item) => item === existing ? { ...item, quantity: item.quantity + 1 } : item)
         : [...state.items, { ...picked, quantity: 1 }]
     };
   }),
   setQuantity: (target, quantity) => set((state) => ({
+    dirty: true,
     items: state.items.map((item) => sameItem(item, target) ? { ...item, quantity: Math.max(1, Math.min(MAX_PER_ITEM, quantity)) } : item)
   })),
-  remove: (target) => set((state) => ({ items: state.items.filter((item) => !sameItem(item, target)) })),
+  remove: (target) => set((state) => ({ dirty: true, items: state.items.filter((item) => !sameItem(item, target)) })),
   toggleSaved: (productId) => set((state) => ({
+    dirty: true,
     saved: state.saved.includes(productId) ? state.saved.filter((id) => id !== productId) : [...state.saved, productId]
   })),
   markViewed: (productId) => set((state) => ({ viewed: [productId, ...state.viewed.filter((id) => id !== productId)].slice(0, 9) })),
   orderPlaced: (orderNumber, phone) => set((state) => ({
     items: [],
+    dirty: true,
     recentOrders: [{ orderNumber, phone }, ...state.recentOrders].slice(0, 10)
   })),
   clearJustAdded: () => set({ justAdded: null }),
-  forgetPerson: () => set({ recentOrders: [] }),
-  openFor: (userId) => set(({ owner }) => owner && owner !== userId
-    ? { owner: userId, items: [], saved: [], viewed: [], recentOrders: [], justAdded: null }
-    : { owner: userId })
+  forgetPerson: () => set({ items: [], saved: [], viewed: [], recentOrders: [], justAdded: null, owner: null, dirty: false })
 }), {
   name: 'nepal-unisex-cart',
-  version: 5,
-  partialize: ({ items, saved, viewed, recentOrders, owner }) => ({ items, saved, viewed, recentOrders, owner }),
-  // Up to version 4 whole products were stored, with prices that could go stale.
-  migrate: (persisted) => {
+  version: 6,
+  partialize: ({ items, saved, viewed, recentOrders, owner, dirty }) => ({ items, saved, viewed, recentOrders, owner, dirty }),
+  migrate: (persisted, version) => {
+    // Version 5 kept the bag only in this browser. It is sent to the account at the next sign-in, so nothing is lost.
+    if (version === 5) return { ...(persisted as Omit<SavedShopper, 'dirty'>), dirty: true };
+    // Up to version 4 whole products were stored, with prices that could go stale.
     const old = persisted as {
       items?: Array<{ id?: unknown; size?: string; colour?: string; quantity?: number }>;
       wishlist?: Array<{ id?: unknown }>;
@@ -175,10 +184,94 @@ export const useShopper = create<ShopperStore>()(persist((set) => ({
       saved: (old.wishlist ?? []).flatMap(({ id }) => typeof id === 'string' ? [id] : []),
       viewed: [],
       recentOrders: [],
-      owner: null
+      owner: null,
+      dirty: true
     };
   }
 }));
+
+type Lists = { bag: BagItem[]; saved: string[] };
+const MAX_BAG_LINES = 30;
+const MAX_SAVED = 200;
+
+/** The account whose bag this tab has read from the shop. Changes are only saved to that account. */
+let listsLoadedFor: string | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Both lists together: the larger quantity of each bag line, and every saved item once. */
+function mergeLists(a: Lists, b: Lists): Lists {
+  const bag = [...a.bag];
+  for (const item of b.bag) {
+    const index = bag.findIndex((entry) => sameItem(entry, item));
+    if (index === -1) bag.push(item);
+    else bag[index] = { ...bag[index], quantity: Math.max(bag[index].quantity, item.quantity) };
+  }
+  return { bag: bag.slice(0, MAX_BAG_LINES), saved: [...new Set([...a.saved, ...b.saved])].slice(0, MAX_SAVED) };
+}
+
+/**
+ * Brings this device in step with the account after signing in. Unsaved changes made here by the same person win;
+ * picks made before signing in are added to the account; anyone else's leftovers are replaced by the account's own.
+ */
+async function openListsFor(userId: string) {
+  let stored: Lists;
+  try {
+    stored = await api<Lists>('GET', '/shopper');
+  } catch {
+    // Offline: keep this person's own bag and save it later. Someone else's bag must not show.
+    if (useShopper.getState().owner !== userId) useShopper.getState().forgetPerson();
+    useShopper.setState({ owner: userId });
+    return;
+  }
+  const local = useShopper.getState();
+  const mine = { bag: local.items, saved: local.saved };
+  const hasPicks = local.items.length > 0 || local.saved.length > 0;
+  listsLoadedFor = userId;
+  if (local.owner === userId && local.dirty) {
+    useShopper.setState({ dirty: true });
+  } else if (local.owner === null && hasPicks) {
+    const merged = mergeLists(stored, mine);
+    useShopper.setState({ owner: userId, items: merged.bag, saved: merged.saved, dirty: true });
+  } else {
+    if (local.owner !== userId) useShopper.getState().forgetPerson();
+    useShopper.setState({ owner: userId, items: stored.bag, saved: stored.saved, dirty: false });
+  }
+  if (useShopper.getState().dirty) scheduleSave(0);
+}
+
+/** Sends the bag and saved items to the account. Throws when the shop cannot be reached. */
+async function saveLists() {
+  clearTimeout(saveTimer);
+  const { items, saved, owner, dirty } = useShopper.getState();
+  if (!dirty || !owner || owner !== listsLoadedFor) return;
+  await api<void>('PUT', '/shopper', { bag: items.slice(0, MAX_BAG_LINES), saved: saved.slice(0, MAX_SAVED) });
+  // Anything changed while saving is saved by the next round.
+  const now = useShopper.getState();
+  if (now.items === items && now.saved === saved) useShopper.setState({ dirty: false });
+}
+
+function scheduleSave(delay = 800) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    // Still marked as changed if this fails, so the next change or the next sign-in tries again.
+    saveLists().catch(() => undefined);
+  }, delay);
+}
+
+useShopper.subscribe((state, previous) => {
+  if (state.dirty && (state.items !== previous.items || state.saved !== previous.saved)) scheduleSave();
+});
+// Closing the tab right after a change: try to save before the page goes.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    const { items, saved, owner, dirty } = useShopper.getState();
+    if (!dirty || !owner || owner !== listsLoadedFor) return;
+    void fetch('/api/shopper', {
+      method: 'PUT', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bag: items.slice(0, MAX_BAG_LINES), saved: saved.slice(0, MAX_SAVED) })
+    }).catch(() => undefined);
+  });
+}
 
 /** Bag lines joined with live products, plus anything wrong that must be fixed before ordering. */
 export function useBag() {

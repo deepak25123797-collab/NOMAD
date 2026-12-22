@@ -11,15 +11,26 @@ Online clothing shop for Nepal. React storefront, Sanity for products and websit
 
 The shop opens on the sign-in page, for customers and admins alike. An admin account goes straight to `/admin`; a customer account goes to the shop.
 
-- **Orders**: new orders arrive under New. Confirm, then mark delivered. Delivered and cancelled orders have their own tabs. You can also cancel or delete an order.
-- **Items**: everything sorted by section. Type how many you have of each size, add or edit an item, hide it, or delete it.
+**One place for everything: Sanity Studio**, at `/studio`. It has two tabs:
+
+- **Items and website**: items, stock, categories, photos and website texts.
+- **Orders**: orders and customers. They are kept in the shop's private database, because anyone can read what is in this Sanity dataset. So this tab asks for the shop owner's sign-in, about once a week. Press an item's name in an order to open that item.
+
+The owner's account has an **Open Sanity** button on the admin page. The same work can be done at `/admin` in the shop, with only the shop sign-in. Both change the same items and orders.
+
+Customers cannot open either one. Studio's address sends anyone who is not signed in to the shop as the owner to the sign-in page, and Sanity then asks for its own sign-in.
+
+### Using Admin in the shop
+
+- **Orders**: new orders arrive under New, and a red number shows on the menu whichever page you are on. Confirm, then mark delivered. Delivered and cancelled orders have their own tabs. You can also cancel or delete an order.
+- **Items**: everything sorted by section, with a search box. Type how many you have of each size, add or edit an item, hide it, or delete it. The pencil renames a section and moves its items along; the bin removes an empty one. Press an item's name in an order to open the item, and **See its orders** on an item to go the other way.
 - **Customers**: everyone with an account. When someone presses "Forgot your password?" on the sign-in page, a number appears beside Customers. Press **New password** next to their name, then **Send on WhatsApp**. Only send it to the number on the account, even if someone asks from another number. You see the password once, and the old one stops working.
 - **Website**: front page, story, contact details, social links, returns text.
 
 Good to know:
 
 - **No stock number means sold out.** A new item cannot be bought until you enter how many you have.
-- To start a new section, type its name at the top of **Items** and press **Add section**. It shows in the shop once it has an item. An empty section has a **Remove** button; a section with items cannot be removed until they are moved or deleted.
+- To start a new section, type its name at the top of **Items** and press **Add section**. It shows in the shop once it has an item. A section with items cannot be removed until they are moved or deleted.
 - Cancelling an order puts its stock back. So does deleting an order that was not yet delivered or cancelled.
 - For eSewa and Khalti, add **your own QR code**: open it in the wallet app, take a screenshot, and upload it under Admin, Website, Online payment. The shop reads the code and shows customers the same one. Until then customers only see your number. The wallets refuse QR codes that other websites make.
 - Customers pay you directly and write the order number in the remarks. **The shop cannot see your wallet**, so check that the money arrived, then press **Mark as paid** on the order.
@@ -27,9 +38,9 @@ Good to know:
 - Clothes need **at least 2 sizes**. Bags, accessories and sections you added can be one size.
 - Each colour has its own photo and its own stock. Shoppers see the photo of the colour they pick.
 
-### The same in Sanity Studio
+### Using Sanity Studio
 
-Sanity Studio at `/studio` edits the same content. It uses a Sanity login, not the shop login. To put an item in stock:
+Orders and Customers work as described above. To put an item in stock:
 
 1. Open the item and tick the sizes under **Sizes you sell**.
 2. Under **Colours, photos and stock**, open a colour or add one. Older items show a **Set up colour and stock** button first.
@@ -38,7 +49,7 @@ Sanity Studio at `/studio` edits the same content. It uses a Sanity login, not t
 
 To change the categories, open **Products**: **+** at the top adds one, the pencil renames it (on its items too), and the bin removes it. A category that items still use cannot be removed. The list saves straight away and is the same one Admin uses. Inside an item you only choose a category. **Search words** are extra words buyers can find the item by.
 
-Publish soon after changing stock. A draft keeps the numbers from when you started, so publishing an old one can undo orders placed since.
+Changes show in the shop after **Publish**. Orders placed while you are editing are taken off your unpublished numbers too, so publishing does not undo them. Do not change the same item in Admin and in Studio at the same time: publishing in Studio replaces what was saved in Admin.
 
 ## How customers order
 
@@ -82,6 +93,7 @@ npm run admin:promote -- your@email.com
 | Command | Does |
 | --- | --- |
 | `npm run dev` | Shop and API |
+| `npm run dev:all` | Shop, API and Sanity Studio together |
 | `npm run studio:dev` | Sanity Studio at `http://localhost:3333/studio` |
 | `npm run build` | Type-check and build the shop and API |
 | `npm run lint` | Lint |
