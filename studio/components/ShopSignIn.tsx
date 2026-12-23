@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { LeaveIcon } from '@sanity/icons/Leave';
 import { Box, Button, Card, Flex, Heading, Spinner, Stack, Text, TextInput } from '@sanity/ui';
-import type { LayoutProps } from 'sanity';
+import type { LayoutProps, NavbarProps } from 'sanity';
 
 type ShopUser = { name: string; username: string; role: 'ADMIN' | 'CUSTOMER' };
 type State = { kind: 'checking' } | { kind: 'signedOut' } | { kind: 'customer'; user: ShopUser } | { kind: 'admin'; user: ShopUser } | { kind: 'offline' };
@@ -15,6 +16,25 @@ async function shop<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
     body: body ? JSON.stringify(body) : undefined
   });
   return { status: response.status, data: response.status === 204 ? null : await response.json().catch(() => null) as T | null };
+}
+
+/** Who is signed in, and how to log out. Given by the sign-in below to Studio's top bar. */
+const ShopSession = createContext<{ user: ShopUser; logOut: () => void } | null>(null);
+
+/** Studio's own top bar, with the shop admin's name and a Log out button at its right end. */
+export function ShopNavbar(props: NavbarProps) {
+  const session = useContext(ShopSession);
+  return (
+    <Flex align="center" style={{ borderBottom: '1px solid var(--card-border-color)' }}>
+      <Box flex={1} style={{ minWidth: 0 }}>{props.renderDefault(props)}</Box>
+      {session && (
+        <Flex align="center" gap={2} paddingX={3}>
+          <Text size={1} muted textOverflow="ellipsis" title={`Signed in as ${session.user.username}`}>{session.user.name}</Text>
+          <Button icon={LeaveIcon} text="Log out" tone="critical" mode="ghost" fontSize={1} padding={2} onClick={session.logOut} />
+        </Flex>
+      )}
+    </Flex>
+  );
 }
 
 /**
@@ -72,15 +92,9 @@ export function ShopSignIn(props: LayoutProps) {
 
   if (state.kind === 'admin') {
     return (
-      <Flex direction="column" style={{ height: '100%' }}>
-        <Card paddingX={3} paddingY={2} borderBottom tone="transparent">
-          <Flex align="center" justify="flex-end" gap={3}>
-            <Text size={1} muted>Shop admin: <strong>{state.user.name}</strong></Text>
-            <Button text="Sign out" mode="ghost" fontSize={1} padding={2} onClick={() => void signOut()} />
-          </Flex>
-        </Card>
-        <Box flex={1} style={{ minHeight: 0 }}>{props.renderDefault(props)}</Box>
-      </Flex>
+      <ShopSession.Provider value={{ user: state.user, logOut: () => void signOut() }}>
+        {props.renderDefault(props)}
+      </ShopSession.Provider>
     );
   }
 

@@ -7,7 +7,7 @@ import { ALL_PRODUCTS, API_VERSION, categoriesQuery, categoryId, namesOf } from 
 import type { StoredCategories } from './categories';
 import { CategoryManager } from './components/CategoryManager';
 import { ShopAdmin } from './components/ShopAdmin';
-import { ShopSignIn } from './components/ShopSignIn';
+import { ShopNavbar, ShopSignIn } from './components/ShopSignIn';
 import { product, productColorVariant, productStockLevel } from './schemas/product';
 import { siteSettings } from './schemas/siteSettings';
 
@@ -29,7 +29,7 @@ export default defineConfig({
   projectId: 'mivmcb1n',
   dataset: 'production',
   // The shop owner signs in here first. Studio is then the one place for items, website, orders and customers.
-  studio: { components: { layout: ShopSignIn } },
+  studio: { components: { layout: ShopSignIn, navbar: ShopNavbar } },
   tools: (existing) => [...existing, { name: 'orders', title: 'Orders and customers', icon: BasketIcon, component: ShopAdmin }],
   plugins: [structureTool({
     title: 'Items and website',
