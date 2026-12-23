@@ -101,11 +101,11 @@ export function ShopSignIn(props: LayoutProps) {
                 <Stack gap={4}>
                   <Stack gap={2}>
                     <Text as="label" htmlFor="shop-username" size={1} weight="medium">Username or email</Text>
-                    <TextInput id="shop-username" name="username" autoComplete="username" autoCapitalize="none" required />
+                    <TextInput id="shop-username" name="username" autoComplete="username" autoCapitalize="none" />
                   </Stack>
                   <Stack gap={2}>
                     <Text as="label" htmlFor="shop-password" size={1} weight="medium">Password</Text>
-                    <TextInput id="shop-password" name="password" type="password" autoComplete="current-password" required />
+                    <TextInput id="shop-password" name="password" type="password" autoComplete="current-password" />
                   </Stack>
                   {problem && <Card tone="critical" padding={3} radius={2} role="alert"><Text size={1}>{problem}</Text></Card>}
                   <Button type="submit" tone="primary" text={busy ? 'Signing in…' : 'Sign in'} disabled={busy} padding={4} />
