@@ -40,7 +40,8 @@ function AdminPage() {
         <div>
           {!inStudio && <StudioLink className="button button-white" />}
           <Link to="/" target={inStudio ? '_blank' : undefined}>View shop</Link>
-          <SignOutButton />
+          {/* Studio has its own shop sign-out at the top, so there is one button for the whole place. */}
+          {!inStudio && <SignOutButton />}
         </div>
       </header>
       <main>

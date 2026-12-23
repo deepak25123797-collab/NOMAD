@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Heart, LogOut, Menu, Search, ShoppingBag, User } from 'lucide-react';
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router-dom';
+import StudioLink from './StudioLink';
 import { FREE_DELIVERY_FROM, formatNpr } from '../lib/pricing';
 import { matchesSearch } from '../lib/search';
 import { useAccount, useBag, useCatalog, useSections, useShopper, useUi } from '../store';
@@ -26,7 +27,7 @@ function Header() {
         <nav aria-label="Help">
           <Link to="/track">Track an order</Link>
           <Link to="/delivery">Delivery</Link>
-          {user?.role === 'ADMIN' && <Link to="/admin">Admin</Link>}
+          {user?.role === 'ADMIN' && <StudioLink label="Studio" />}
         </nav>
       </div>
       <header className="header">
@@ -66,7 +67,7 @@ function MenuDrawer({ onClose }: { onClose: () => void }) {
         <Link to="/shop">View all</Link>
       </nav>
       <nav className="menu-links" aria-label="Account and help">
-        {user?.role === 'ADMIN' && <Link to="/admin">Admin</Link>}
+        {user?.role === 'ADMIN' && <StudioLink label="Studio" />}
         <Link to="/account">Your account</Link>
         <Link to="/saved">Saved items{saved > 0 && ` (${saved})`}</Link>
         <Link to="/track">Track or cancel an order</Link>

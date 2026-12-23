@@ -36,6 +36,9 @@ const allowedOrigins = readOrigins(process.env.APP_ORIGIN, process.env.RENDER_EX
 if (process.env.NODE_ENV !== 'production') {
   allowedOrigins.add('http://localhost:5173');
   allowedOrigins.add('http://127.0.0.1:5173');
+  // Sanity Studio on this computer, which signs in to the shop through its own address.
+  allowedOrigins.add('http://localhost:3333');
+  allowedOrigins.add('http://127.0.0.1:3333');
 }
 const dummyPasswordHash = bcrypt.hashSync(randomBytes(32).toString('hex'), 12);
 const clientDist = path.resolve(process.cwd(), 'dist');
@@ -347,12 +350,11 @@ app.use('/api', (_request, response) => {
 
 if (process.env.NODE_ENV === 'production') {
   app.use('/static', express.static(path.join(studioDist, 'static')));
-  // Only the shop owner gets Studio. Anyone else goes to /admin, which asks for the owner's sign-in.
-  app.use('/studio', async (request, response, next) => {
-    const session = await getSession(request);
+  // Studio asks for the shop owner's sign-in itself (studio/components/ShopSignIn.tsx), and Sanity asks for its own.
+  // Every order and customer request is still checked by the server, so the page holds nothing private.
+  app.use('/studio', (_request, response, next) => {
     response.setHeader('Cache-Control', 'no-store');
-    if (session?.role === 'ADMIN') next();
-    else response.redirect('/admin');
+    next();
   }, express.static(studioDist, { cacheControl: false }));
   app.get(/^\/studio(?:\/.*)?$/, (_request, response, next) => {
     response.sendFile(path.join(studioDist, 'index.html'), { cacheControl: false }, (error) => {

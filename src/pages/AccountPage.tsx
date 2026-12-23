@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import StudioLink from '../components/StudioLink';
 import PasswordInput from '../components/PasswordInput';
 import { StatusTag } from '../components/Plate';
 import SignOutButton from '../components/SignOutButton';
@@ -76,7 +77,7 @@ function AccountPage() {
       <div className="heading-row">
         <h1>{user.name}</h1>
         <p>
-          {user.role === 'ADMIN' && <><Link to="/admin">Open admin</Link> </>}
+          {user.role === 'ADMIN' && <><StudioLink /> </>}
           <SignOutButton />
         </p>
       </div>

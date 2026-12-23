@@ -3,6 +3,8 @@ import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, useLocatio
 import AccountCheck from './components/AccountCheck';
 import Layout from './components/Layout';
 import SignOutButton from './components/SignOutButton';
+import { studioUrl } from './components/StudioLink';
+import { inStudio } from './pages/admin/studio';
 import AccountPage from './pages/AccountPage';
 import CheckoutPage from './pages/CheckoutPage';
 import ContactPage from './pages/ContactPage';
@@ -28,6 +30,12 @@ function SignedInOnly() {
   // Someone who pressed Sign out starts fresh, so the next person does not land on their page.
   if (!user) return <Navigate to="/login" replace state={signedOut ? null : { from: pathname + search }} />;
   return <Outlet />;
+}
+
+/** Admin has no page of its own any more: it lives in Sanity Studio, which has its own sign-in. */
+function GoToStudio() {
+  useEffect(() => { window.location.replace(studioUrl); }, []);
+  return <p className="page-message">Opening Studio…</p>;
 }
 
 function AdminOnly() {
@@ -75,10 +83,12 @@ function PageBroke() {
 
 const router = createBrowserRouter([{ errorElement: <PageBroke />, children: [
   { path: '/login', element: <LoginPage /> },
+  // Admin lives in Sanity Studio, which has its own sign-in. Only Studio's Orders tab shows these pages.
+  ...(inStudio ? [] : [{ path: '/admin/*', element: <GoToStudio /> }]),
   {
     element: <SignedInOnly />,
     children: [
-      { path: '/admin/*', element: <AdminOnly /> },
+      ...(inStudio ? [{ path: '/admin/*', element: <AdminOnly /> }] : []),
       { element: <Layout />, children: [
         { path: '/', element: <HomePage /> },
         { path: '/shop', element: <ShopPage /> },

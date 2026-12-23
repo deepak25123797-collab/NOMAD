@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Box, Button, Card, Flex, Heading, Spinner, Stack, Text, TextInput } from '@sanity/ui';
+import type { LayoutProps } from 'sanity';
+
+type ShopUser = { name: string; username: string; role: 'ADMIN' | 'CUSTOMER' };
+type State = { kind: 'checking' } | { kind: 'signedOut' } | { kind: 'customer'; user: ShopUser } | { kind: 'admin'; user: ShopUser } | { kind: 'offline' };
+
+/** The shop's own API. Online, Studio and the shop share one address; on a computer, Studio's server passes /api on. */
+async function shop<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; data: T | null }> {
+  const response = await fetch(`/api${path}`, {
+    method,
+    credentials: 'same-origin',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  return { status: response.status, data: response.status === 204 ? null : await response.json().catch(() => null) as T | null };
+}
+
+/**
+ * Studio is the shop owner's one place: items, website texts, orders and customers. Before any of it shows,
+ * the owner signs in here with the shop's admin account. The shop's server checks that same sign-in on every
+ * order and customer request, so this screen is a door, not the lock.
+ */
+export function ShopSignIn(props: LayoutProps) {
+  const [state, setState] = useState<State>({ kind: 'checking' });
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const check = useCallback(async () => {
+    try {
+      const { status, data } = await shop<{ user: ShopUser }>('GET', '/auth/me');
+      if (status === 200 && data?.user) setState({ kind: data.user.role === 'ADMIN' ? 'admin' : 'customer', user: data.user });
+      else if (status === 401) setState({ kind: 'signedOut' });
+      else setState((now) => now.kind === 'admin' ? now : { kind: 'offline' });
+    } catch {
+      // A dropped connection keeps an open Studio open.
+      setState((now) => now.kind === 'admin' ? now : { kind: 'offline' });
+    }
+  }, []);
+
+  useEffect(() => {
+    void check();
+    // A sign-in that ran out, or a sign-out in another tab, is noticed when the owner comes back to this one.
+    const again = () => { if (document.visibilityState === 'visible') void check(); };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+  }, [check]);
+
+  const signIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setProblem('');
+    try {
+      const { status, data } = await shop<{ user?: ShopUser; error?: string }>('POST', '/auth/login', {
+        username: String(form.get('username') ?? '').trim(), password: String(form.get('password') ?? '')
+      });
+      if (status === 200 && data?.user) setState({ kind: data.user.role === 'ADMIN' ? 'admin' : 'customer', user: data.user });
+      else setProblem(data?.error ?? 'Could not sign in. Please try again.');
+    } catch {
+      setProblem('The shop could not be reached. On a computer, start everything with: npm run dev:all');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    await shop('POST', '/auth/logout').catch(() => undefined);
+    setState({ kind: 'signedOut' });
+  };
+
+  if (state.kind === 'admin') {
+    return (
+      <Flex direction="column" style={{ height: '100%' }}>
+        <Card paddingX={3} paddingY={2} borderBottom tone="transparent">
+          <Flex align="center" justify="flex-end" gap={3}>
+            <Text size={1} muted>Shop admin: <strong>{state.user.name}</strong></Text>
+            <Button text="Sign out" mode="ghost" fontSize={1} padding={2} onClick={() => void signOut()} />
+          </Flex>
+        </Card>
+        <Box flex={1} style={{ minHeight: 0 }}>{props.renderDefault(props)}</Box>
+      </Flex>
+    );
+  }
+
+  return (
+    <Flex align="center" justify="center" style={{ minHeight: '100%' }} padding={4}>
+      <Card padding={5} radius={3} shadow={1} style={{ width: '100%', maxWidth: 420 }}>
+        {state.kind === 'checking'
+          ? <Flex justify="center"><Spinner muted /></Flex>
+          : (
+            <Stack gap={5}>
+              <Stack gap={3}>
+                <Heading as="h1" size={3}>NOMAD admin</Heading>
+                <Text muted>Sign in with the shop owner's account to manage items, website, orders and customers.</Text>
+              </Stack>
+              {state.kind === 'offline' && <Card tone="caution" padding={3} radius={2}><Text size={1}>The shop is not answering. On a computer, start everything with: npm run dev:all</Text></Card>}
+              {state.kind === 'customer' && <Card tone="caution" padding={3} radius={2}><Text size={1}>You are signed in as <strong>{state.user.username}</strong>, a customer account. Sign in with the shop owner's account.</Text></Card>}
+              <form onSubmit={(event) => void signIn(event)}>
+                <Stack gap={4}>
+                  <Stack gap={2}>
+                    <Text as="label" htmlFor="shop-username" size={1} weight="medium">Username or email</Text>
+                    <TextInput id="shop-username" name="username" autoComplete="username" autoCapitalize="none" required />
+                  </Stack>
+                  <Stack gap={2}>
+                    <Text as="label" htmlFor="shop-password" size={1} weight="medium">Password</Text>
+                    <TextInput id="shop-password" name="password" type="password" autoComplete="current-password" required />
+                  </Stack>
+                  {problem && <Card tone="critical" padding={3} radius={2} role="alert"><Text size={1}>{problem}</Text></Card>}
+                  <Button type="submit" tone="primary" text={busy ? 'Signing in…' : 'Sign in'} disabled={busy} padding={4} />
+                </Stack>
+              </form>
+            </Stack>
+          )}
+      </Card>
+    </Flex>
+  );
+}
