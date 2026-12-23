@@ -53,7 +53,8 @@ const shopHeaders = helmet({
       fontSrc: ["'self'", 'https://fonts.gstatic.com'],
       imgSrc: ["'self'", 'data:', 'blob:', 'https://cdn.sanity.io'],
       connectSrc: ["'self'", 'https://*.sanity.io'],
-      frameAncestors: ["'none'"],
+      // Only the shop's own pages may frame it: Studio's Orders tab shows /admin in a frame. Other sites cannot (clickjacking).
+      frameAncestors: ["'self'"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       formAction: ["'self'"],
