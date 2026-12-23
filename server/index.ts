@@ -13,7 +13,8 @@ import { z } from 'zod';
 import { catalogRouter } from './catalog.js';
 import { customersRouter, stillWaiting } from './customers.js';
 import { keepAwake, readOrigins } from './hosting.js';
-import { checkSanityToken, sanityTokenState } from './inventory.js';
+import { checkSanityToken, currentToken, sanityTokenState, switchToken, whenTokenRefused } from './inventory.js';
+import { ensureLocalToken, isOwnComputer } from './localToken.js';
 import { ordersRouter } from './orders.js';
 import { shopperRouter } from './shopper.js';
 import { firstIssue, phoneSchema } from './validation.js';
@@ -393,6 +394,26 @@ const server = app.listen(port, () => {
 // this only notices one that was deleted or changed. Checked at start-up and every six hours.
 void checkSanityToken();
 setInterval(() => void checkSanityToken(), 6 * 60 * 60 * 1000).unref();
+
+// On the owner's computer the token renews itself, so Sanity and the shop stay connected while the shop runs:
+// checked every ten minutes and the moment Sanity refuses it. The live server never makes tokens.
+if (isOwnComputer()) {
+  let renewing = false;
+  const keepTokenWorking = async () => {
+    if (renewing) return;
+    renewing = true;
+    try {
+      const token = await ensureLocalToken(currentToken());
+      if (token) switchToken(token);
+    } catch (error) {
+      console.warn('[sanity-token] Could not renew the token now; will try again.', error instanceof Error ? error.message : '');
+    } finally {
+      renewing = false;
+    }
+  };
+  whenTokenRefused(() => void keepTokenWorking());
+  setInterval(() => void keepTokenWorking(), 10 * 60 * 1000).unref();
+}
 if (process.env.KEEP_AWAKE === 'true' && process.env.RENDER_EXTERNAL_URL) keepAwake(process.env.RENDER_EXTERNAL_URL);
 
 async function shutdown() {

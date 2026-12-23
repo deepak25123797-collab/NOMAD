@@ -44,8 +44,26 @@ export function noteTokenResult(error?: unknown) {
   else if (isTokenRejected(error)) {
     if (tokenState !== 'rejected') console.error('SANITY_API_TOKEN was refused by Sanity. Make a new Editor token in Sanity and put it in the server settings.');
     tokenState = 'rejected';
+    onRefused?.();
   }
 }
+
+let onRefused: (() => void) | undefined;
+/** On the owner's computer, a refused token starts a renewal straight away (server/index.ts). */
+export const whenTokenRefused = (listener: () => void) => { onRefused = listener; };
+
+/**
+ * Gives every part of the server a new token at once, without a restart. All of them share this one client,
+ * so changing its setting is enough.
+ */
+export function switchToken(token: string) {
+  if (!sanityWriteClient || sanityWriteClient.config().token === token) return;
+  sanityWriteClient.config({ token });
+  process.env.SANITY_API_TOKEN = token;
+  tokenState = 'working';
+  console.log('[sanity-token] The server now uses the new token.');
+}
+export const currentToken = () => sanityWriteClient?.config().token;
 
 /**
  * Asks Sanity whether the token still works. Tokens never expire on their own: they only stop working when
