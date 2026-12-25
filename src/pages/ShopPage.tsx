@@ -12,12 +12,17 @@ import { useCatalog, useSections } from '../store';
 const PRICES = { low: [0, 2500, 'Under Rs. 2,500'], mid: [2500, 5000, 'Rs. 2,500 to 5,000'], high: [5000, Infinity, 'Rs. 5,000 and over'] } as const;
 const SORTS: Record<string, (a: Product, b: Product) => number> = { cheap: (a, b) => a.price - b.price, dear: (a, b) => b.price - a.price };
 const FILTERS = ['size', 'colour', 'price', 'stock'];
+const PAGE = 24;
 
 function ShopPage({ newOnly = false }: { newOnly?: boolean }) {
   const { section } = useParams();
   // Filters live in the address, so going back from a product keeps them.
   const [params, setParams] = useSearchParams();
   const [filtering, setFiltering] = useState(false);
+  // Long lists come 24 at a time. A different section, search or filter starts from the first 24 again.
+  const listKey = `${section ?? ''}|${newOnly}|${params.toString()}`;
+  const [paging, setPaging] = useState({ key: listKey, count: PAGE });
+  const limit = paging.key === listKey ? paging.count : PAGE;
   const { products, status } = useCatalog();
   const filter = (name: string) => params.get(name) ?? '';
   const setFilter = (name: string, value: string) => setParams((current) => {
@@ -92,7 +97,10 @@ function ShopPage({ newOnly = false }: { newOnly?: boolean }) {
             ? <><p>Try a section, a colour or a shorter word.</p><Link to="/shop" className="button button-dark">See everything</Link></>
             : <><p>There is nothing in this section right now.</p><Link to="/shop" className="button button-dark">See everything else</Link></>}
       </div>}
-      <div className="grid">{shown.map((product) => <ProductCard product={product} showNew={showNew} key={product.id} />)}</div>
+      <div className="grid">{shown.slice(0, limit).map((product) => <ProductCard product={product} showNew={showNew} key={product.id} />)}</div>
+      {shown.length > limit && <button type="button" className="button button-line show-more" onClick={() => setPaging({ key: listKey, count: limit + PAGE })}>
+        Show more ({shown.length - limit} left)
+      </button>}
 
       {filtering && <Drawer title="Filter" side="right" onClose={() => setFiltering(false)} footer={<>
         <button type="button" className="button button-dark button-wide" onClick={() => setFiltering(false)}>Show {countLabel}</button>

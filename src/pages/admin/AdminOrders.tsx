@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import Photo from '../../components/Photo';
@@ -17,10 +17,16 @@ const TABS: Array<{ id: string; label: string; statuses: OrderStatus[]; empty: s
   { id: 'delivered', label: 'Delivered', statuses: ['DELIVERED'], empty: 'No delivered orders yet.' },
   { id: 'cancelled', label: 'Cancelled', statuses: ['CANCELLED'], empty: 'No cancelled orders.' }
 ];
+type Counts = Record<'new' | 'confirmed' | 'delivered' | 'cancelled', number>;
+type OrderPage = { orders: AdminOrder[]; nextCursor: string | null; counts: Counts };
 const STOCK_WARNING = 'The stock could not be put back for every item. Check the stock of those items.';
 
 function AdminOrders({ onHandled }: { onHandled: () => void }) {
-  const [orders, setOrders] = useState<AdminOrder[] | null>(null);
+  const [list, setOrders] = useState<AdminOrder[] | null>(null);
+  const [listFor, setListFor] = useState('');
+  const [counts, setCounts] = useState<Counts | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   // Kept in the address, so other pages can link to one person's orders and Back returns to the same list.
   const [params, setParams] = useSearchParams();
   const search = params.get('find') ?? '';
@@ -29,14 +35,64 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
   const [busyId, setBusyId] = useState('');
   const [asking, setAsking] = useState<{ order: AdminOrder; action: 'cancel' | 'delete' } | null>(null);
 
-  const load = useCallback(() => api<{ orders: AdminOrder[] }>('GET', '/admin/orders')
-    .then((result) => setOrders(result.orders))
-    .catch((error: unknown) => setNotice({ text: errorMessage(error), isError: true })), []);
+  // The box keeps what is typed. Once typing pauses it goes into the address and to the server, so the server is
+  // asked once per word, not once per letter, and fast typing never loses a letter.
+  const [typed, setTyped] = useState(search);
+  const query = search.trim();
+  useEffect(() => {
+    if (typed === search) return;
+    const timer = setTimeout(() => setParams(typed ? { find: typed } : { tab }, { replace: true }), 300);
+    return () => clearTimeout(timer);
+  }, [typed, search, tab, setParams]);
 
-  // New orders show up on their own: every minute, and whenever this tab is opened again.
+  // Only the answer to the latest request is shown, so a slow older answer never replaces a newer list.
+  const latest = useRef(0);
+  const shownCount = useRef(0);
+  const fetchPage = useCallback((cursor?: string, limit = 30) => {
+    const options = new URLSearchParams({ tab, limit: String(limit) });
+    if (query) options.set('find', query);
+    if (cursor) options.set('cursor', cursor);
+    return api<OrderPage>('GET', `/admin/orders?${options}`);
+  }, [tab, query]);
+  /** Shows the first page again, or as many orders as are already on screen so a refresh does not shorten the list. */
+  const load = useCallback(async (keepLength = false) => {
+    const request = ++latest.current;
+    try {
+      const result = await fetchPage(undefined, keepLength ? Math.min(100, Math.max(30, shownCount.current)) : 30);
+      if (request !== latest.current) return;
+      setOrders(result.orders);
+      setListFor(`${tab}|${query}`);
+      setNextCursor(result.nextCursor);
+      setCounts(result.counts);
+    } catch (error) {
+      if (request === latest.current) setNotice({ text: errorMessage(error), isError: true });
+    }
+  }, [fetchPage, tab, query, setNotice]);
+  // The list on screen belongs to one tab and search. Until the new one arrives, the outline shows instead.
+  const orders = listFor === `${tab}|${query}` ? list : null;
+  useEffect(() => { shownCount.current = orders?.length ?? 0; }, [orders]);
+  const loadMore = async () => {
+    if (!nextCursor) return;
+    const request = latest.current;
+    setLoadingMore(true);
+    try {
+      const result = await fetchPage(nextCursor);
+      if (request !== latest.current) return;
+      setOrders((current) => [...(current ?? []), ...result.orders.filter(({ id }) => !current?.some((order) => order.id === id))]);
+      setNextCursor(result.nextCursor);
+      setCounts(result.counts);
+    } catch (error) {
+      setNotice({ text: errorMessage(error), isError: true });
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  // A new tab or search starts from the top. New orders show up on their own: every minute, and whenever this
+  // tab is opened again.
   useEffect(() => {
     void load();
-    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    const refresh = () => { if (document.visibilityState === 'visible') void load(true); };
     const timer = setInterval(refresh, 60_000);
     document.addEventListener('visibilitychange', refresh);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
@@ -45,6 +101,7 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
   const setStatus = async (order: AdminOrder, status: 'CONFIRMED' | 'DELIVERED' | 'CANCELLED') => {
     const result = await api<{ stockReturned: boolean }>('PATCH', `/admin/orders/${order.id}`, { status });
     setOrders((current) => current?.map((item) => item.id === order.id ? { ...item, status } : item) ?? null);
+    void load(true);
     const done = { CONFIRMED: 'confirmed. It is now under To deliver.', DELIVERED: 'marked as delivered.', CANCELLED: 'cancelled.' }[status];
     setNotice({ text: `${order.orderNumber} ${done}${result.stockReturned ? '' : ` ${STOCK_WARNING}`}`, isError: !result.stockReturned });
     onHandled();
@@ -67,7 +124,7 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
       await setStatus(order, status);
     } catch (error) {
       setNotice({ text: errorMessage(error), isError: true });
-      void load();
+      void load(true);
     } finally {
       setBusyId('');
     }
@@ -75,32 +132,31 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
   const remove = async (order: AdminOrder) => {
     const result = await api<{ stockReturned: boolean }>('DELETE', `/admin/orders/${order.id}`);
     setOrders((current) => current?.filter(({ id }) => id !== order.id) ?? null);
+    void load(true);
     setNotice({ text: `${order.orderNumber} deleted.${result.stockReturned ? '' : ` ${STOCK_WARNING}`}`, isError: !result.stockReturned });
     onHandled();
   };
 
-  const query = search.trim().toLowerCase();
   const current = TABS.find(({ id }) => id === tab) ?? TABS[0];
-  const shown = (orders ?? []).filter((order) => query
-    ? [order.orderNumber, order.shippingAddress.fullName, order.shippingAddress.phone, order.user?.email ?? '', ...order.items.map(({ titleSnapshot }) => titleSnapshot)].some((value) => value.toLowerCase().includes(query))
-    : current.statuses.includes(order.status));
+  // An order handled a moment ago leaves its tab straight away, before the refreshed list arrives.
+  const shown = (orders ?? []).filter((order) => query || current.statuses.includes(order.status));
 
   return (
     <>
       <div className="admin-title">
         <h1>Orders</h1>
-        <input type="search" value={search} onChange={(event) => setParams(event.target.value ? { find: event.target.value } : {}, { replace: true })} placeholder="Find by customer, item or number" aria-label="Find an order" />
-        <button type="button" className="button button-line" onClick={() => void load()}>Refresh</button>
+        <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Find by customer, item or number" aria-label="Find an order" />
+        <button type="button" className="button button-line" onClick={() => void load(true)}>Refresh</button>
       </div>
       <div className="admin-tabs" role="group" aria-label="Order status">
-        {TABS.map(({ id, label, statuses }) => (
-          <button type="button" key={id} aria-pressed={!query && id === current.id} onClick={() => setParams({ tab: id }, { replace: true })}>
-            {label} <b>{orders?.filter(({ status }) => statuses.includes(status)).length ?? ''}</b>
+        {TABS.map(({ id, label }) => (
+          <button type="button" key={id} aria-pressed={!query && id === current.id} onClick={() => { setTyped(''); setParams({ tab: id }, { replace: true }); }}>
+            {label} <b>{counts?.[id as keyof Counts] ?? ''}</b>
           </button>
         ))}
       </div>
       {notice.text && <p className={notice.isError ? 'error' : 'success'} role="status">{notice.text}</p>}
-      {!orders && !notice.isError && <p>Loading orders…</p>}
+      {!orders && !notice.isError && <ul className="slips" aria-busy="true" aria-label="Loading orders">{[1, 2, 3].map((key) => <li className="skeleton skeleton-slip" key={key} />)}</ul>}
       {orders && shown.length === 0 && <p className="admin-empty">{query ? 'No order matches that.' : current.empty}</p>}
 
       <ul className="slips">
@@ -151,6 +207,7 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
           );
         })}
       </ul>
+      {nextCursor && shown.length > 0 && <button type="button" className="button button-line show-more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Loading…' : 'Show older orders'}</button>}
 
       {asking?.action === 'cancel' && <ConfirmDialog
         title={`Cancel ${asking.order.orderNumber}?`}

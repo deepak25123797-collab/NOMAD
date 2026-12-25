@@ -80,7 +80,7 @@ function AdminCustomers({ onHandled }: { onHandled: () => void }) {
         <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find by name, phone or email" aria-label="Find a customer" maxLength={100} />
       </div>
       {problem && <p className="error" role="alert">{problem}</p>}
-      {!customers && !problem && <p>Loading customers…</p>}
+      {!customers && !problem && <div aria-busy="true" aria-label="Loading customers">{[1, 2, 3, 4].map((key) => <div className="skeleton skeleton-line" style={{ height: 56, marginBottom: 8 }} key={key} />)}</div>}
       {customers?.length === 0 && <p className="admin-empty">{query ? 'No customer matches that.' : 'No customers yet. They appear here when they make an account.'}</p>}
       <ul className="customers">
         {customers?.map((customer) => (

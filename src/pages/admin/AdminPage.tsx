@@ -11,12 +11,17 @@ import { AdminProductList, AdminProductEditor } from './AdminProducts';
 import AdminWebsite from './AdminWebsite';
 import { inStudio } from './studio';
 
+type Speed = { count: number; p50: number; p95: number; p99: number; slowest: Array<{ route: string; count: number; p95: number }> };
+
 function AdminPage() {
   /** New orders, and customers who forgot their password. Shown on the menu, whichever page is open. */
   const [waiting, setWaiting] = useState<{ orders: number; passwords: number; sanityToken?: string }>({ orders: 0, passwords: 0 });
   // Only numbers on the menu, so a failed check is left for the next one.
-  const countWaiting = useCallback(() => void api<{ orders: number; passwords: number; sanityToken?: string }>('GET', '/admin/waiting')
-    .then(setWaiting, () => undefined), []);
+  const [speed, setSpeed] = useState<Speed | null>(null);
+  const countWaiting = useCallback(() => {
+    void api<{ orders: number; passwords: number; sanityToken?: string }>('GET', '/admin/waiting').then(setWaiting, () => undefined);
+    void api<Speed>('GET', '/admin/speed').then(setSpeed, () => undefined);
+  }, []);
 
   useEffect(() => {
     countWaiting();
@@ -58,6 +63,11 @@ function AdminPage() {
           <Route path="website" element={<AdminWebsite />} />
           <Route path="*" element={<p>Nothing here. <Link to="/admin">Back to orders</Link></p>} />
         </Routes>
+        {/* P95: 95 in every 100 answers came at least this fast, so the slowest customers show up too. */}
+        {speed && speed.count >= 20 && <p className="admin-speed">
+          Shop speed, last {speed.count} requests: most answered in {speed.p50} ms, 95 in 100 within {speed.p95} ms
+          {speed.p95 > 1000 ? ' (slow)' : ''}.{speed.slowest[0] && ` Slowest: ${speed.slowest[0].route} (${speed.slowest[0].p95} ms).`}
+        </p>}
       </main>
     </div>
   );

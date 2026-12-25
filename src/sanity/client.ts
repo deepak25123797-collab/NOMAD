@@ -7,5 +7,7 @@ export const sanityClient = createClient({
   projectId: sanityProjectId,
   dataset: sanityDataset,
   apiVersion: '2025-02-19',
-  useCdn: true
+  useCdn: true,
+  // A slow answer gives up and shows the "Try again" message instead of an endless wait.
+  timeout: 20_000
 });

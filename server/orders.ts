@@ -4,6 +4,7 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { adjustInventory, InventoryNotConfiguredError, OutOfStockError, sanityClient } from './inventory.js';
+import { CircuitOpenError, circuitBreaker, log } from './observability.js';
 import { firstIssue, phoneSchema } from './validation.js';
 
 const orderSchema = z.object({
@@ -45,6 +46,27 @@ const orderFields = {
 type OrderRow = { items: Array<{ sanityProductId: string; colourSnapshot: string; sizeSnapshot: string; quantity: number }> };
 
 const MAX_WAITING_ORDERS = 5;
+// Orders need Sanity for prices and stock. If it stops answering, orders fail fast for a short while instead of
+// each one waiting for a timeout, and the rest of the shop carries on.
+const sanityCircuit = circuitBreaker('Sanity');
+/** A Sanity outage (no answer, timeout, server error), as opposed to a sold-out item or a refused token. */
+const isOutage = (error: unknown) => {
+  if (error instanceof OutOfStockError || error instanceof InventoryNotConfiguredError || !(error instanceof Error)) return false;
+  const { statusCode, code } = error as Error & { statusCode?: number; code?: unknown };
+  if (statusCode !== undefined) return statusCode >= 500;
+  return (typeof code === 'string' && /^E[A-Z_]+$/.test(code)) || /timed? ?out|socket|network/i.test(`${error.name} ${error.message}`);
+};
+const PAUSED = 'Ordering is paused for a moment because our stock system is not answering. Please try again in a minute, or message us on WhatsApp to order.';
+const ADMIN_PAGE = 30;
+const TAB_STATUSES = {
+  new: ['PENDING'], confirmed: ['CONFIRMED', 'SHIPPED'], delivered: ['DELIVERED'], cancelled: ['CANCELLED']
+} as const;
+const adminListSchema = z.object({
+  tab: z.enum(['new', 'confirmed', 'delivered', 'cancelled']).default('new'),
+  find: z.string().trim().max(100).default(''),
+  cursor: z.string().max(64).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(ADMIN_PAGE)
+});
 const lastTenDigits =(phone: string) => phone.replace(/\D/g, '').slice(-10);
 
 /** Puts an order's items back on the shelf. Never throws: the cancel itself has already happened. */
@@ -165,17 +187,26 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
     }
 
     const ids = [...new Set(input.items.map((item) => item.productId))];
-    const products = await sanityClient.fetch<Array<{
+    type LiveProduct = {
       _id: string; title: string; slug?: string; price: number; mainImageUrl?: string; sizes?: string[];
       colorVariants?: Array<{ name: string; imageUrl?: string }>;
-    }>>(
-      `*[_type == "product" && _id in $ids && isActive == true] {
-        _id, title, "slug": slug.current, price, sizes,
-        "mainImageUrl": mainImage.asset->url,
-        "colorVariants": colorVariants[] { name, "imageUrl": image.asset->url }
-      }`,
-      { ids }
-    );
+    };
+    let products: LiveProduct[];
+    try {
+      products = await sanityCircuit.run(() => sanityClient.fetch<LiveProduct[]>(
+        `*[_type == "product" && _id in $ids && isActive == true] {
+          _id, title, "slug": slug.current, price, sizes,
+          "mainImageUrl": mainImage.asset->url,
+          "colorVariants": colorVariants[] { name, "imageUrl": image.asset->url }
+        }`,
+        { ids }
+      ), isOutage);
+    } catch (error) {
+      if (!(error instanceof CircuitOpenError) && !isOutage(error)) throw error;
+      log('warn', 'Order paused: Sanity not answering', { id: response.locals.requestId });
+      response.status(503).json({ error: PAUSED });
+      return;
+    }
     const productById = new Map(products.map((product) => [product._id, product]));
     const snapshotItems = [];
     let subtotal = 0;
@@ -215,7 +246,7 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
 
     let reserved = false;
     try {
-      await adjustInventory(input.items, -1);
+      await sanityCircuit.run(() => adjustInventory(input.items, -1), isOutage);
       reserved = true;
       const order = await prisma.order.create({
         data: {
@@ -249,6 +280,10 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
         response.status(503).json({ error: 'Ordering is paused for a moment. Please try again later, or message us on WhatsApp to order.' });
         return;
       }
+      if (!reserved && (error instanceof CircuitOpenError || isOutage(error))) {
+        response.status(503).json({ error: PAUSED });
+        return;
+      }
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002' && await answerWithExisting()) return;
       throw error;
     }
@@ -263,13 +298,44 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
     }
   });
 
-  router.get('/admin/orders', requireAdmin, async (_request, response) => {
-    const orders = await prisma.order.findMany({
-      select: { ...orderFields, user: { select: { id: true, name: true, email: true } } },
-      orderBy: { createdAt: 'desc' },
-      take: 500
-    });
-    response.json({ orders });
+  /**
+   * One page of orders at a time (newest first), for one status tab or for a search across all of them, with the
+   * number in each tab. Pages continue from `cursor`, the id of the last order already shown.
+   */
+  router.get('/admin/orders', requireAdmin, async (request, response) => {
+    const parsed = adminListSchema.safeParse(request.query);
+    if (!parsed.success) {
+      response.status(400).json({ error: 'That list cannot be shown.' });
+      return;
+    }
+    const { tab, find, cursor, limit } = parsed.data;
+    const text = { contains: find, mode: 'insensitive' as const };
+    const where = find
+      ? { OR: [
+        { orderNumber: text },
+        { shippingAddress: { path: ['fullName'], string_contains: find } },
+        { shippingAddress: { path: ['phone'], string_contains: find } },
+        { user: { email: text } },
+        { items: { some: { titleSnapshot: text } } }
+      ] }
+      : { status: { in: [...TAB_STATUSES[tab]] } };
+    const [rows, grouped] = await Promise.all([
+      prisma.order.findMany({
+        where,
+        select: { ...orderFields, user: { select: { id: true, name: true, email: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+      }),
+      prisma.order.groupBy({ by: ['status'], _count: { _all: true } })
+    ]);
+    const counts = { new: 0, confirmed: 0, delivered: 0, cancelled: 0 };
+    for (const { status, _count } of grouped) {
+      const tabName = (Object.keys(TAB_STATUSES) as Array<keyof typeof TAB_STATUSES>).find((name) => (TAB_STATUSES[name] as readonly string[]).includes(status));
+      if (tabName) counts[tabName] += _count._all;
+    }
+    const orders = rows.slice(0, limit);
+    response.json({ orders, nextCursor: rows.length > limit ? orders[orders.length - 1].id : null, counts });
   });
 
   const allowedFrom = {

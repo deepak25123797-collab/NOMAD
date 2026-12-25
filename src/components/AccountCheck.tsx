@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useAccount } from '../store';
+import Skeleton from './Skeleton';
 
 /** Shown until we know who is signed in. Free hosting can take a minute to wake up, so it keeps trying. */
 function AccountCheck() {
@@ -10,7 +11,7 @@ function AccountCheck() {
     return () => clearInterval(timer);
   }, [unreachable, load]);
 
-  if (!unreachable) return <p className="page-message">Checking your account…</p>;
+  if (!unreachable) return <Skeleton label="Checking your account" />;
   return (
     <div className="page-message" role="alert">
       <h1>We cannot reach the shop</h1>

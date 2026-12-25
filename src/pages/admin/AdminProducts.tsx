@@ -245,7 +245,7 @@ export function AdminProductList() {
       </div>
       {problem && <p className="error" role="alert">{problem}</p>}
       {!canEdit && <p className="admin-warning" role="alert">You can look but not change anything yet: the server has no SANITY_API_TOKEN. The README explains how to add it. Orders need it too.</p>}
-      {!products && !problem && <p>Loading items…</p>}
+      {!products && !problem && <div className="grid" aria-busy="true" aria-label="Loading items">{[1, 2, 3, 4].map((key) => <div className="card-loading" key={key} />)}</div>}
       {products && <>
         <p className="muted">Type how many you have of each size. An item with 0 everywhere shows as sold out. Everything here saves into Sanity for you.</p>
         <nav className="admin-tabs" aria-label="Sections">{sections.map(({ name, slug, items }) => <a href={`#${slug}`} key={slug}>{name} <b>{items.length}</b></a>)}</nav>

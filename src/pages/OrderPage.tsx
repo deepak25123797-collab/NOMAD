@@ -9,6 +9,7 @@ import type { Order } from '../data';
 import { api, errorMessage } from '../lib/api';
 import { formatNpr } from '../lib/pricing';
 import { useCatalog, useShopper } from '../store';
+import Skeleton from '../components/Skeleton';
 import { TrackForm } from './TrackPage';
 
 const STEPS = [['PENDING', 'Order received'], ['CONFIRMED', 'Confirmed by the shop'], ['DELIVERED', 'Delivered']] as const;
@@ -33,7 +34,7 @@ function OrderDetails() {
   if (!order) {
     return problem
       ? <div className="narrow"><h1>Find your order</h1><p>Enter the mobile number you ordered with to open this order.</p><TrackForm orderNumber={orderNumber} /></div>
-      : <p className="page-message">Getting your order…</p>;
+      : <Skeleton label="Getting your order" />;
   }
 
   const address = order.shippingAddress;

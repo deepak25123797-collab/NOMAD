@@ -176,7 +176,7 @@ function Layout() {
           <p>The products did not load. Check your internet and try again.</p>
           <button type="button" className="button button-dark" onClick={() => void load()}>Try again</button>
         </div>}
-        <Outlet />
+        <div className="page-fade" key={pathname}><Outlet /></div>
       </main>
       <Footer />
       {panel === 'menu' && <MenuDrawer onClose={close} />}

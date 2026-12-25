@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "predev": "tsx scripts/sanity-token.ts",
+    "predev": "tsx scripts/sanity-token.ts && tsx scripts/backup.ts --daily",
     "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
     "dev:all": "concurrently -k \"npm:dev\" \"npm:studio:dev\"",
     "dev:web": "vite",
@@ -20,16 +20,20 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "admin:promote": "tsx scripts/promote-admin.ts",
-    "sanity:token": "tsx scripts/sanity-token.ts"
+    "sanity:token": "tsx scripts/sanity-token.ts",
+    "db:backup": "tsx scripts/backup.ts",
+    "test:api": "node --test tests/api.test.mjs"
   },
   "dependencies": {
     "@neon/config": "^1.14.20",
     "@neon/env": "^2.1.23",
+    "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@sanity/client": "^8.18.0",
     "@tailwindcss/vite": "^4.3.5",
     "bcryptjs": "^3.0.3",
+    "compression": "1.8",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
@@ -47,6 +51,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",

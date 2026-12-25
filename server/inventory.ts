@@ -4,7 +4,9 @@ export const sanityClient = createClient({
   projectId: process.env.SANITY_PROJECT_ID ?? process.env.VITE_SANITY_PROJECT_ID ?? 'mivmcb1n',
   dataset: process.env.SANITY_DATASET ?? process.env.VITE_SANITY_DATASET ?? 'production',
   apiVersion: '2025-02-19',
-  useCdn: false
+  useCdn: false,
+  // A Sanity answer that takes longer than this is treated as failed, so the shop does not hang waiting.
+  timeout: 15_000
 });
 
 /** Null until SANITY_API_TOKEN is set: the shop can be read, but nothing can be changed. */

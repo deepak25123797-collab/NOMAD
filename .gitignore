@@ -30,3 +30,7 @@ build/
 .neon
 node_modules/
 .env.local
+
+# Database backups hold customer details: never commit them
+*.json.gz
+backups/

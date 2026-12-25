@@ -1,10 +1,10 @@
 import './env.js';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import compression from 'compression';
 import { Pool } from 'pg';
-import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -15,7 +15,9 @@ import { customersRouter, stillWaiting } from './customers.js';
 import { keepAwake, readOrigins } from './hosting.js';
 import { checkSanityToken, currentToken, sanityTokenState, switchToken, whenTokenRefused } from './inventory.js';
 import { ensureLocalToken, isOwnComputer } from './localToken.js';
+import { log, requestLog, speedReport } from './observability.js';
 import { ordersRouter } from './orders.js';
+import { checkPassword, dummyHash, hashPassword } from './passwords.js';
 import { shopperRouter } from './shopper.js';
 import { firstIssue, phoneSchema } from './validation.js';
 
@@ -24,9 +26,10 @@ const authSecret = process.env.AUTH_SECRET;
 if (!databaseUrl) throw new Error('DATABASE_URL must be configured before starting the API.');
 if (!authSecret || authSecret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters.');
 
-const pool = new Pool({ connectionString: databaseUrl });
+// Time limits, so a stuck database answer cannot hold a request (and the person waiting) forever.
+const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000, query_timeout: 20_000, idleTimeoutMillis: 30_000 });
 // Neon closes connections that sit idle. Without this listener, Node treats that as an unhandled error and the whole shop stops.
-pool.on('error', (error) => console.error('Database connection dropped; a new one opens on the next request.', error.name));
+pool.on('error', (error) => log('warn', 'Database connection dropped; a new one opens on the next request.', { error: error.name }));
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 const app = express();
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3001);
@@ -41,11 +44,13 @@ if (process.env.NODE_ENV !== 'production') {
   allowedOrigins.add('http://localhost:3333');
   allowedOrigins.add('http://127.0.0.1:3333');
 }
-const dummyPasswordHash = bcrypt.hashSync(randomBytes(32).toString('hex'), 12);
 const clientDist = path.resolve(process.cwd(), 'dist');
 const studioDist = path.resolve(process.cwd(), 'studio/dist');
 
 app.disable('x-powered-by');
+app.use(requestLog());
+// Text answers (pages, scripts, styles, JSON) are sent compressed: Brotli when the browser accepts it, else gzip.
+app.use(compression({ threshold: 1024 }));
 // Standard browser protections: no framing (clickjacking), no MIME sniffing, HTTPS only, and a content policy that
 // lets the shop load scripts only from itself, so injected script cannot run. Studio is Sanity's own app and keeps its defaults.
 const shopHeaders = helmet({
@@ -73,6 +78,16 @@ app.use((request, response, next) => (/^\/(studio|static)(\/|$)/.test(request.pa
 const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
 if (proxyHops > 0) app.set('trust proxy', proxyHops);
 app.use(express.json({ limit: '64kb' }));
+// A ceiling for everything, so a bot cannot flood the API. Generous, because many phones in Nepal share one
+// mobile network address. The stricter limits on sign-in, orders and lookups below still apply.
+app.use('/api', rateLimit({
+  windowMs: 60 * 1000,
+  limit: 600,
+  skip: (request) => request.path === '/health',
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please wait a minute.' }
+}));
 app.use((request, response, next) => {
   const origin = request.get('origin');
   if (request.method !== 'GET' && request.method !== 'HEAD' && (!origin || !allowedOrigins.has(origin))) {
@@ -205,8 +220,18 @@ async function createSession(user: { id: string; passwordHash: string }) {
     .sign(sessionSecret);
 }
 
-/** The signed-in account, read fresh from the database each time. */
-async function getSession(request: express.Request) {
+/** The signed-in account, read fresh from the database once per request however many checks ask for it. */
+const sessions = new WeakMap<express.Request, ReturnType<typeof readSession>>();
+function getSession(request: express.Request) {
+  let session = sessions.get(request);
+  if (!session) {
+    session = readSession(request);
+    sessions.set(request, session);
+  }
+  return session;
+}
+
+async function readSession(request: express.Request) {
   const token = readCookie(request, sessionCookie);
   if (!token) return null;
   const payload = await jwtVerify(token, sessionSecret).then((result) => result.payload, () => null);
@@ -245,7 +270,7 @@ app.post('/api/auth/register', registerLimiter, async (request, response) => {
     response.status(409).json({ error: taken });
     return;
   }
-  const passwordHash = await bcrypt.hash(password, 12);
+  const passwordHash = await hashPassword(password);
   try {
     const user = await prisma.user.create({ data: { name, username, email, phone, passwordHash }, select: accountFields });
     setSessionCookie(response, await createSession({ id: user.id, passwordHash }));
@@ -265,15 +290,19 @@ app.post('/api/auth/login', authLimiter, accountLoginLimiter, async (request, re
 
   const { username: login, password } = parsed.data;
   const found = await findByLogin(login);
-  const isValidPassword = await bcrypt.compare(password, found?.passwordHash ?? dummyPasswordHash);
-  if (!found || !isValidPassword) {
+  const check = await checkPassword(password, found?.passwordHash ?? dummyHash);
+  if (!found || !check.ok) {
     response.status(401).json({ error: 'Wrong username or password.' });
     return;
   }
 
-  // They remembered it after all, so the owner has nothing left to do.
-  if (found.passwordResetAskedAt) await prisma.user.update({ where: { id: found.id }, data: { passwordResetAskedAt: null } });
-  setSessionCookie(response, await createSession(found));
+  // An old bcrypt hash is replaced by an Argon2id one now that the password is known to be right.
+  // They remembered it after all, so the owner has nothing left to do about a forgotten password either.
+  const passwordHash = check.upgrade ?? found.passwordHash;
+  if (check.upgrade || found.passwordResetAskedAt) {
+    await prisma.user.update({ where: { id: found.id }, data: { passwordHash, passwordResetAskedAt: null } });
+  }
+  setSessionCookie(response, await createSession({ id: found.id, passwordHash }));
   const { passwordHash: _secret, passwordResetAskedAt: _asked, ...user } = found;
   response.json({ user });
 });
@@ -311,7 +340,7 @@ app.put('/api/auth/profile', authLimiter, async (request, response) => {
 
   const { currentPassword, newPassword, ...details } = parsed.data;
   const current = await prisma.user.findUniqueOrThrow({ where: { id: session.id }, select: { passwordHash: true } });
-  if (!(await bcrypt.compare(currentPassword, current.passwordHash))) {
+  if (!(await checkPassword(currentPassword, current.passwordHash)).ok) {
     response.status(400).json({ error: 'Your current password is wrong.' });
     return;
   }
@@ -320,7 +349,7 @@ app.put('/api/auth/profile', authLimiter, async (request, response) => {
     response.status(409).json({ error: taken });
     return;
   }
-  const passwordHash = newPassword ? await bcrypt.hash(newPassword, 12) : current.passwordHash;
+  const passwordHash = newPassword ? await hashPassword(newPassword) : current.passwordHash;
   try {
     const user = await prisma.user.update({ where: { id: session.id }, data: { ...details, passwordHash }, select: accountFields });
     setSessionCookie(response, await createSession({ id: user.id, passwordHash }));
@@ -342,6 +371,10 @@ app.use('/api', ordersRouter({ prisma, getSession, requireAdmin }));
 app.get('/api/admin/waiting', requireAdmin, async (_request, response) => {
   const [orders, passwords] = await Promise.all([prisma.order.count({ where: { status: 'PENDING' } }), prisma.user.count({ where: stillWaiting() })]);
   response.json({ orders, passwords, sanityToken: sanityTokenState() });
+});
+/** How fast the API answers: P50, P95 and P99 of recent requests, and the slowest routes. Shown in admin. */
+app.get('/api/admin/speed', requireAdmin, (_request, response) => {
+  response.set('Cache-Control', 'no-store').json(speedReport());
 });
 app.use('/api/admin/customers', customersRouter({ prisma, requireAdmin }));
 app.use('/api/admin', catalogRouter(requireAdmin));
@@ -375,7 +408,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 app.use((_error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
-  console.error('API request failed.', _error instanceof Error ? _error.name : 'Unknown error type');
+  log('error', 'API request failed', { id: response.locals.requestId, error: _error instanceof Error ? _error.name : 'Unknown error type', detail: _error instanceof Error ? _error.message.slice(0, 200) : undefined });
   if (_error instanceof SyntaxError && 'status' in _error && _error.status === 400) {
     response.status(400).json({ error: 'Invalid JSON request body.' });
     return;
@@ -387,9 +420,32 @@ app.use((_error: unknown, _request: express.Request, response: express.Response,
   response.status(500).json({ error: 'Something went wrong. Please try again.' });
 });
 
+/**
+ * The database must answer before the server takes visitors. On Render a new version only replaces the old one
+ * once its health check passes, so a version that cannot reach the database exits here and the old one keeps
+ * serving: a bad update rolls itself back.
+ */
+async function waitForDatabase() {
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    try {
+      await pool.query('select 1');
+      return;
+    } catch (error) {
+      log('warn', 'Database not answering yet', { attempt, error: error instanceof Error ? error.name : 'Unknown' });
+      await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+    }
+  }
+  log('error', 'Database unreachable; stopping so the previous version keeps serving');
+  process.exit(1);
+}
+await waitForDatabase();
+
 const server = app.listen(port, () => {
   console.log(`Account API listening on port ${port}`);
 });
+// Upper limits for one request, so a slow or stalled connection is cut off. Photo uploads get two minutes.
+server.headersTimeout = 30_000;
+server.requestTimeout = 120_000;
 // Warns the owner in admin if the Sanity token stops working. Sanity tokens do not expire, so there is nothing to renew:
 // this only notices one that was deleted or changed. Checked at start-up and every six hours.
 void checkSanityToken();

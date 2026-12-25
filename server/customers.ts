@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import bcrypt from 'bcryptjs';
 import express from 'express';
+import { hashPassword } from './passwords.js';
 
 /** Older requests are dropped: the customer remembered it, or it was never them. They can always ask again. */
 const REQUEST_LASTS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -48,7 +48,7 @@ export function customersRouter({ prisma, requireAdmin }: { prisma: PrismaClient
   // signs the customer out everywhere.
   router.post('/:id/password', async (request, response) => {
     const password = makePassword();
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await hashPassword(password);
     const changed = await prisma.user.updateMany({
       where: { id: String(request.params.id), role: 'CUSTOMER' },
       data: { passwordHash, passwordResetAskedAt: null }

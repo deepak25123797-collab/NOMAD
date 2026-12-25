@@ -17,6 +17,7 @@ import SavedPage from './pages/SavedPage';
 import ShopPage from './pages/ShopPage';
 import StoryPage from './pages/StoryPage';
 import TrackPage from './pages/TrackPage';
+import Skeleton from './components/Skeleton';
 import { useAccount, useCatalog } from './store';
 
 // Shoppers never need the admin page, so it is only downloaded when opened.
@@ -42,7 +43,7 @@ function AdminOnly() {
   const user = useAccount((state) => state.user);
   if (!user) return null;
   if (user.role !== 'ADMIN') return <NotAdmin username={user.username} />;
-  return <Suspense fallback={<p className="page-message">Opening admin…</p>}><AdminPage /></Suspense>;
+  return <Suspense fallback={<Skeleton label="Opening admin" />}><AdminPage /></Suspense>;
 }
 
 function NotAdmin({ username }: { username: string }) {
