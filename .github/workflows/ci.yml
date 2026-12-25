@@ -1,0 +1,80 @@
+# Checks every push the way Render would run it: install, build, update an empty database, start the built
+# shop and run the API tests against it. Render waits for this to pass before deploying
+# (autoDeployTrigger: checksPass in render.yaml), so a broken update never reaches customers.
+# Uses a throwaway database: it never touches the live one and needs no secrets.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: checks
+          POSTGRES_DB: nomad
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:checks@localhost:5432/nomad
+      AUTH_SECRET: checks-only-secret-not-used-anywhere-else-0123456789
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            studio/package-lock.json
+
+      - name: Install
+        run: npm ci --include=dev && npm ci --include=dev --prefix studio
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build shop, server and Studio
+        run: npm run db:generate && npm run studio:build && npm run build
+
+      - name: Update the empty database
+        run: npm run db:deploy
+
+      - name: Start the built shop
+        env:
+          NODE_ENV: production
+          PORT: 3001
+          APP_ORIGIN: http://localhost:5173
+        run: |
+          nohup npm start > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:3001/api/health > /dev/null && exit 0; sleep 1; done
+          echo "::error::The built shop did not start."; cat server.log; exit 1
+
+      - name: Pages are served
+        run: |
+          curl -fs -o /dev/null http://localhost:3001/
+          curl -fs -o /dev/null http://localhost:3001/shop
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3001/studio)" = 301
+
+      - name: API tests
+        run: npm run test:api
+
+      - name: Server log
+        if: always()
+        run: cat server.log || true

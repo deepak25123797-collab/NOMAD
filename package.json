@@ -22,7 +22,8 @@
     "admin:promote": "tsx scripts/promote-admin.ts",
     "sanity:token": "tsx scripts/sanity-token.ts",
     "db:backup": "tsx scripts/backup.ts",
-    "test:api": "node --test tests/api.test.mjs"
+    "test:api": "node --test tests/api.test.mjs",
+    "db:backup:get": "node scripts/backup-get.mjs"
   },
   "dependencies": {
     "@neon/config": "^1.14.20",

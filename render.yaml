@@ -9,7 +9,11 @@ services:
     # separate step for this.
     buildCommand: npm ci --include=dev && npm ci --include=dev --prefix studio && npm run db:generate && npm run studio:build && npm run build && npm run db:deploy
     startCommand: npm run start
+    # Render sends visitors to a new version only after it answers here. The server answers only once it has
+    # reached the database, so an update that cannot start never replaces the working one.
     healthCheckPath: /api/health
+    # Deploy only after the GitHub checks (.github/workflows/ci.yml) pass: build, database update and API tests.
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
         value: production

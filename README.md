@@ -117,7 +117,7 @@ npm run admin:promote -- your@email.com
 
 ## Accounts and security
 
-- Passwords are hashed with bcrypt (cost 12). Only the hash is stored. Signing in hashes what was typed and compares it, so the password can never be read back.
+- Passwords are hashed with Argon2id (`server/passwords.ts`). Older bcrypt hashes are replaced the next time that person signs in. Only the hash is stored. Signing in hashes what was typed and compares it, so the password can never be read back.
 - People sign in with their username or email. Capitals do not matter.
 - A forgotten customer password is replaced from Admin, Customers (`server/customers.ts`). Admin accounts cannot be reset from the website: make a new account in the shop and run `npm run admin:promote` with its email.
 - The session is a seven-day HTTP-only cookie, Secure in production. Changing the password signs out every other device. Admin rights are checked in the database on every admin request.
@@ -125,3 +125,19 @@ npm run admin:promote -- your@email.com
 - Sign-in, ordering and order lookup are rate limited.
 
 Deploying: see `DEPLOY_CHECKLIST.md`.
+
+## Backups and bad updates
+
+**Backups.** Two kinds, both outside the code:
+
+- Every night GitHub copies the whole database, restores the copy into an empty database to prove it works, locks it with `BACKUP_PASSPHRASE` and keeps it for 30 days (`.github/workflows/backup.yml`). This runs even when your computer is off. It needs the repository secrets `DATABASE_URL` and `BACKUP_PASSPHRASE`. Keep a copy of the passphrase somewhere safe, such as a password manager: without it the backups cannot be opened.
+- `npm run db:backup:get` downloads the newest one into `Documents/NOMAD backups` and unlocks it.
+- `npm run dev` also saves a readable copy there once a day (`scripts/backup.ts`, newest 14 kept), and `npm run db:backup` makes one at any time.
+- To restore, make an empty database (in Neon, a new branch) and run `pg_restore --no-owner --no-privileges -d "<its connection string>" nomad-YYYY-MM-DD.dump`.
+- Neon can also restore the database to a moment in the recent past from its own history.
+
+**Bad updates.** Three layers stop a broken update reaching customers:
+
+1. Every push runs `.github/workflows/ci.yml`: build, update an empty database, start the built shop and run the API tests. Render deploys only when it passes (`autoDeployTrigger: checksPass`). If the Render service was not made from `render.yaml`, set Settings, Auto-Deploy, to *After CI Checks Pass* by hand.
+2. Render moves visitors to a new version only after `/api/health` answers, and the server answers only once it reaches the database. A version that cannot start is dropped and the old one keeps running.
+3. If a bad version still gets through, open the service in Render, Deploys, and press *Rollback* next to the last good one. A rollback turns automatic deploys off: turn them back on in Settings once the fix is pushed.
