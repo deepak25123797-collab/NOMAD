@@ -1,0 +1,113 @@
+// NOMAD Nepal: the shop's own database (Postgres on Neon), as written in prisma/schema.prisma.
+// Paste this whole file into https://dbdiagram.io/d to see the diagram, then drag the tables to arrange them.
+//
+// Products, stock, photos, sections and shop settings are NOT in this database: they live in Sanity
+// (see docs/architecture.md). An order item keeps a copy (snapshot) of the product's name, price and photo
+// so an old order still reads correctly after the product changes or is deleted.
+
+Enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+Enum OrderStatus {
+  PENDING [note: 'Placed, stock held, waiting for the shop']
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED [note: 'Stock goes back to Sanity']
+}
+
+Enum PaymentMethod {
+  KHALTI
+  ESEWA
+  COD [note: 'Cash on delivery']
+  WHATSAPP
+}
+
+Enum PaymentStatus {
+  UNPAID
+  COD_PENDING
+  PAID
+  FAILED
+}
+
+Table User {
+  id varchar [pk, note: 'cuid']
+  name varchar [not null]
+  username varchar [unique, not null]
+  email varchar [unique, not null]
+  passwordHash varchar [not null, note: 'Argon2id. Old bcrypt hashes are upgraded at the next sign-in']
+  phone varchar [not null]
+  role UserRole [not null, default: 'CUSTOMER']
+  passwordResetAskedAt timestamp [note: 'Set by "Forgot password"; the owner sends a new one']
+  bag json [not null, default: '[]', note: '[{ productId, size, colour, quantity }] so the bag survives signing out']
+  saved "varchar[]" [not null, default: '{}', note: 'Favourite product ids (Sanity)']
+  createdAt timestamp [not null, default: `now()`]
+  updatedAt timestamp [not null]
+
+  indexes {
+    createdAt
+  }
+}
+
+Table Address {
+  id varchar [pk]
+  userId varchar [not null, ref: > User.id, note: 'Deleted with the user (cascade)']
+  province varchar [not null]
+  district varchar [not null]
+  municipality varchar [not null]
+  ward varchar [not null]
+  street varchar [not null]
+  landmark varchar
+  postalCode varchar
+  createdAt timestamp [not null, default: `now()`]
+
+  indexes {
+    (userId, createdAt)
+    district
+  }
+}
+
+Table Order {
+  id varchar [pk]
+  orderNumber varchar [unique, not null, note: 'NMD-YYYYMMDD-XXXXXX, shown to the shopper']
+  idempotencyKey varchar [unique, not null, note: 'Sent by the browser: a retried request never makes a second order']
+  userId varchar [ref: > User.id, note: 'A user with orders cannot be deleted (restrict)']
+  status OrderStatus [not null, default: 'PENDING']
+  paymentMethod PaymentMethod [not null]
+  paymentStatus PaymentStatus [not null, default: 'UNPAID']
+  subtotal int [not null, note: 'NPR, prices read from Sanity by the server, never from the browser']
+  shipping int [not null]
+  tax int [not null, note: '13% VAT']
+  total int [not null]
+  currency varchar [not null, default: 'NPR']
+  province varchar [not null]
+  district varchar [not null]
+  shippingAddress json [not null, note: 'fullName, phone and the address at the time of the order']
+  createdAt timestamp [not null, default: `now()`]
+  updatedAt timestamp [not null]
+
+  indexes {
+    (userId, createdAt)
+    (status, createdAt)
+    (paymentStatus, createdAt)
+  }
+}
+
+Table OrderItem {
+  id varchar [pk]
+  orderId varchar [not null, ref: > Order.id, note: 'Deleted with the order (cascade)']
+  sanityProductId varchar [not null, note: 'The product in Sanity (no foreign key: another system)']
+  titleSnapshot varchar [not null]
+  slugSnapshot varchar [not null]
+  colourSnapshot varchar [not null]
+  sizeSnapshot varchar [not null]
+  imageSnapshot varchar [not null]
+  unitPriceSnapshot int [not null]
+  quantity int [not null]
+
+  indexes {
+    orderId
+  }
+}

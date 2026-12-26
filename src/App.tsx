@@ -22,6 +22,7 @@ import { useAccount, useCatalog } from './store';
 
 // Shoppers never need the admin page, so it is only downloaded when opened.
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
+// Demo of the try-on figure: not linked from the shop yet.
 
 /** Everything except the sign-in page sits behind this. */
 function SignedInOnly() {

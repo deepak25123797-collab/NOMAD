@@ -89,7 +89,7 @@ const settingsQuery = `*[_type == "siteSettings"][0] {
 }`;
 
 type StoredImage = { asset?: { _ref?: string } };
-type StoredProduct = { _rev: string; category?: string; mainImage?: StoredImage; hoverImage?: StoredImage; colorVariants?: Array<{ _key: string; image?: StoredImage }> };
+type StoredProduct = { _rev: string; category?: string; mainImage?: StoredImage; hoverImage?: StoredImage; colorVariants?: Array<{ _key: string; image?: StoredImage; tryOnImage?: StoredImage }> };
 const newKey = () => randomUUID().slice(0, 12);
 // Keeping the stored object when the photo is unchanged preserves any crop or focus point set in Sanity.
 const imageField = (id: string, stored?: StoredImage) =>
@@ -115,6 +115,8 @@ function productFields(input: z.infer<typeof productSchema>, stored?: StoredProd
         return {
           _type: 'productColorVariant', _key: storedVariant?._key ?? newKey(), name: variant.name, hex: variant.hex,
           ...(photoId ? { image: imageField(photoId, storedVariant?.image) } : {}),
+          // Set only in the Studio: kept as it is when the item is saved here.
+          ...(storedVariant?.tryOnImage ? { tryOnImage: storedVariant.tryOnImage } : {}),
           stockBySize: variant.stock.map((row) => ({ _type: 'productStockLevel', _key: newKey(), ...row }))
         };
       })

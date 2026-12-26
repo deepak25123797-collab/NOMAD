@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useElastic } from '../lib/motion';
 
 type DrawerProps = { title: string; side: 'left' | 'right' | 'top'; onClose: () => void; children: ReactNode; footer?: ReactNode };
 
 /** A panel that slides in over the page. Render it to open it. Escape, the backdrop and any link inside close it. */
 function Drawer({ title, side, onClose, children, footer }: DrawerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useElastic(body, 'y');
   useEffect(() => {
     dialog.current?.showModal();
     // Otherwise the browser picks the close button, which is rarely what people want first.
@@ -25,7 +28,7 @@ function Drawer({ title, side, onClose, children, footer }: DrawerProps) {
           <h2>{title}</h2>
           <button type="button" className="icon-button" aria-label="Close" onClick={onClose}><X /></button>
         </header>
-        <div className="drawer-body">{children}</div>
+        <div className="drawer-body" ref={body}>{children}</div>
         {footer && <footer>{footer}</footer>}
       </div>
     </dialog>

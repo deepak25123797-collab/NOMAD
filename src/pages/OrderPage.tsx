@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
+import Burst from '../components/Burst';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Photo from '../components/Photo';
 import { Plate } from '../components/Plate';
@@ -9,6 +11,7 @@ import type { Order } from '../data';
 import { api, errorMessage } from '../lib/api';
 import { formatNpr } from '../lib/pricing';
 import { useCatalog, useShopper } from '../store';
+import Reveal from '../components/Reveal';
 import Skeleton from '../components/Skeleton';
 import { TrackForm } from './TrackPage';
 
@@ -22,6 +25,9 @@ function OrderDetails() {
   const [order, setOrder] = useState<Order | null>(state?.order ?? null);
   const [problem, setProblem] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  // The burst plays once for a new order, not again on a reload or a later visit.
+  const [celebrate] = useState(() => Boolean(state?.justPlaced) && !sessionStorage.getItem(`nomad-celebrated-${orderNumber}`));
+  useEffect(() => { if (celebrate) sessionStorage.setItem(`nomad-celebrated-${orderNumber}`, '1'); }, [celebrate, orderNumber]);
 
   useEffect(() => {
     let active = true;
@@ -31,10 +37,14 @@ function OrderDetails() {
     return () => { active = false; };
   }, [orderNumber, phone]);
 
+  // Both returns start with the same Reveal, so the outline fades into whichever one arrives.
+  const waiting = <Skeleton label="Getting your order" />;
   if (!order) {
-    return problem
-      ? <div className="narrow"><h1>Find your order</h1><p>Enter the mobile number you ordered with to open this order.</p><TrackForm orderNumber={orderNumber} /></div>
-      : <Skeleton label="Getting your order" />;
+    return (
+      <Reveal ready={Boolean(problem)} placeholder={waiting}>
+        <div className="narrow"><h1>Find your order</h1><p>Enter the mobile number you ordered with to open this order.</p><TrackForm orderNumber={orderNumber} /></div>
+      </Reveal>
+    );
   }
 
   const address = order.shippingAddress;
@@ -46,15 +56,16 @@ function OrderDetails() {
   };
 
   return (
+    <Reveal ready placeholder={waiting}>
     <div className="order">
       <title>{`Order ${order.orderNumber} | NOMAD Nepal`}</title>
       <h1>{order.status === 'CANCELLED' ? 'This order is cancelled' : state?.justPlaced ? <><span lang="ne">धन्यवाद</span>, we have your order</> : 'Your order'}</h1>
-      <Plate>{order.orderNumber}</Plate>
+      <span className="burst-anchor"><Plate>{order.orderNumber}</Plate>{celebrate && order.status !== 'CANCELLED' && <Burst />}</span>
       <p className="muted">Placed {new Date(order.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. Keep this number and your mobile number to check on it later.</p>
 
       {order.status === 'CANCELLED'
         ? <p>{order.paymentStatus === 'PAID' ? <>You had already paid {formatNpr(order.total)}. <Link to="/contact">Contact us</Link> to get it back.</> : 'Nothing will be delivered and there is nothing to pay.'} <Link to="/shop">Back to the shop</Link></p>
-        : <ol className="steps">{STEPS.map(([status, label], index) => <li key={status} className={index <= reached ? 'done' : ''} aria-current={index === reached ? 'step' : undefined}>{label}</li>)}</ol>}
+        : <ol className="steps">{STEPS.map(([status, label], index) => <li key={status} className={index <= reached ? 'done' : ''} style={{ '--step': index } as CSSProperties} aria-current={index === reached ? 'step' : undefined}>{label}</li>)}</ol>}
 
       <WalletPayment order={order} />
 
@@ -95,6 +106,7 @@ function OrderDetails() {
         onClose={() => setCancelling(false)}
       />}
     </div>
+    </Reveal>
   );
 }
 

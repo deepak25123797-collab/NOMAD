@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import type { MouseEvent, PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { Product } from '../data';
+import { useElastic } from '../lib/motion';
 import Photo from './Photo';
 
 type Section = { name: string; slug: string; items: Product[] };
@@ -34,6 +35,8 @@ function SectionSlider({ sections }: { sections: Section[] }) {
   const touching = useRef(false);
   const lastTouch = useRef(0);
   const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
+  // An endless row has no ends. A short one does, and gives a little at each.
+  useElastic(row, 'x', !loops);
 
   const recentre = () => {
     // A section picked with the keyboard stays where it is.

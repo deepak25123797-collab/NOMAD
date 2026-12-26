@@ -1,14 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ChevronDown, Ruler } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Photo from '../components/Photo';
 import ProductCard from '../components/ProductCard';
+import Reveal from '../components/Reveal';
 import { firstColour, isSoldOut, ONE_SIZE, optionLabel, stockOf } from '../data';
 import type { Product, ProductGroup } from '../data';
+import { garmentKind, hasChart, recommend } from '../lib/fit';
+import { bodyFrom, useFitProfile } from '../lib/fitProfile';
+import { useElastic } from '../lib/motion';
 import { FREE_DELIVERY_FROM, formatNpr, OUTSIDE_DELIVERY, VALLEY_DELIVERY } from '../lib/pricing';
 import { sectionSlug } from '../lib/sections';
 import { whatsappLink } from '../sanity/settings';
 import { useCatalog, useShopper, useUi } from '../store';
+
+/** The size finder is loaded only when someone opens it. */
+const TryOn = lazy(() => import('../components/TryOn'));
 
 const goesWith: Record<ProductGroup, ProductGroup[]> = {
   'Upper-body clothing': ['Lower-body clothing', 'Bags', 'Upper-body clothing', 'Accessories'],
@@ -25,12 +32,20 @@ function ProductDetails({ product }: { product: Product }) {
   const [viewedBefore] = useState(() => useShopper.getState().viewed.filter((id) => id !== product.id));
   const actions = useRef<HTMLDivElement>(null);
   const options = useRef<HTMLDivElement>(null);
+  const photoStrip = useRef<HTMLDivElement>(null);
+  useElastic(photoStrip, 'x');
   const [showBuyBar, setShowBuyBar] = useState(false);
   const saved = useShopper((state) => state.saved.includes(product.id));
   const navigate = useNavigate();
   const [colour, setColour] = useState(() => firstColour(product));
   const [size, setSize] = useState(product.sizes.length === 1 ? product.sizes[0] : '');
   const [askSize, setAskSize] = useState(false);
+  const [finding, setFinding] = useState(false);
+  // Clothing with sizes on the chart gets the size finder; bags and accessories do not.
+  const kind = garmentKind(product);
+  const canFind = Boolean(kind) && product.sizes.some(hasChart);
+  const profile = useFitProfile();
+  const ourPick = canFind && kind && profile.used ? recommend(kind, product.sizes.filter(hasChart), bodyFrom(profile), profile.preference) : null;
   const variant = product.colorVariants.find(({ name }) => name === colour);
   // With several colours, show only the picked one, so the photo always matches what arrives.
   const photos = product.colorVariants.length > 1 && variant?.image
@@ -57,6 +72,11 @@ function ProductDetails({ product }: { product: Product }) {
     return () => observer.disconnect();
   }, []);
 
+  const pickColour = (name: string) => {
+    setColour(name);
+    if (size !== ONE_SIZE && stockOf(product, name, size) < 1) setSize('');
+  };
+
   const pick = (then?: () => void) => {
     if (!size || stock < 1) {
       setAskSize(true);
@@ -72,7 +92,7 @@ function ProductDetails({ product }: { product: Product }) {
       <title>{`${product.name}, ${formatNpr(product.price)} | NOMAD Nepal`}</title>
       <meta name="description" content={product.story} />
       <div className="product">
-        <div className={`product-photos${photos.length > 1 ? ' product-photos-many' : ''}`}>
+        <div className={`product-photos${photos.length > 1 ? ' product-photos-many' : ''}`} ref={photoStrip}>
           {photos.map((photo, index) => <Photo key={photo} src={photo} alt={index === 0 ? product.name : ''} focus={photo === product.image ? product.focus : undefined} sizes="(max-width: 900px) 100vw, 55vw" eager={index === 0} />)}
         </div>
         <div className="product-info">
@@ -88,10 +108,7 @@ function ProductDetails({ product }: { product: Product }) {
                 <legend>Colour: {colour}</legend>
                 <div className="swatches swatches-large">
                   {product.colorVariants.map(({ name, hex }) => (
-                    <button type="button" key={name} aria-label={name} aria-pressed={name === colour} onClick={() => {
-                      setColour(name);
-                      if (size !== ONE_SIZE && stockOf(product, name, size) < 1) setSize('');
-                    }}><i style={{ backgroundColor: hex }} /></button>
+                    <button type="button" key={name} aria-label={name} aria-pressed={name === colour} onClick={() => pickColour(name)}><i style={{ backgroundColor: hex }} /></button>
                   ))}
                 </div>
               </fieldset>
@@ -105,6 +122,13 @@ function ProductDetails({ product }: { product: Product }) {
               ))}
             </div>
           </fieldset>}
+
+          {canFind && <div className="size-finder">
+            <button type="button" className="button button-line" onClick={() => setFinding(true)}><Ruler size={18} /> Find your size</button>
+            {ourPick?.best && <p>{ourPick.fits
+              ? <>Our pick for you: <strong>{ourPick.best.size}</strong>{stockOf(product, colour, ourPick.best.size) < 1 && ' (sold out in this colour)'}</>
+              : 'None of the sizes fits you comfortably'}</p>}
+          </div>}
 
           <p className="product-hint" role="status">
             {askSize ? <span className="error">{size === ONE_SIZE ? 'This colour is sold out.' : 'Choose a size first.'}</span> : stock > 0 && stock <= 3 ? `Only ${stock} left` : ''}
@@ -148,6 +172,10 @@ function ProductDetails({ product }: { product: Product }) {
         <h2 id="recent">Recently viewed</h2>
         <div className="grid">{recent.map((item) => <ProductCard product={item} key={item.id} />)}</div>
       </section>}
+      {finding && kind && <Suspense fallback={null}>
+        <TryOn product={product} kind={kind} colour={colour} onColour={pickColour} size={size}
+          onChoose={(name) => { setSize(name); setAskSize(false); }} onClose={() => setFinding(false)} />
+      </Suspense>}
       {!soldOut && showBuyBar && <div className="buy-bar">
         <p><strong>{product.name}</strong><span>{formatNpr(product.price)}{size && size !== ONE_SIZE && `, ${size}`}</span></p>
         <button type="button" className="button button-red" onClick={() => pick(() => openPanel('bag'))}>{size ? 'Add to bag' : 'Choose size'}</button>
@@ -160,13 +188,15 @@ function ProductPage() {
   const { slug } = useParams();
   const { products, status } = useCatalog();
   const product = products.find((item) => item.slug === slug);
-  if (product) return <ProductDetails product={product} key={product.id} />;
-  if (status !== 'ready') return <div className="product"><div className="card-loading" /></div>;
   return (
-    <div className="page-message">
-      <h1>This item is no longer in the shop</h1>
-      <Link to="/shop" className="button button-dark">See what is</Link>
-    </div>
+    <Reveal ready={Boolean(product) || status === 'ready'} placeholder={<div className="product"><div className="card-loading" /></div>}>
+      {product
+        ? <ProductDetails product={product} key={product.id} />
+        : <div className="page-message">
+          <h1>This item is no longer in the shop</h1>
+          <Link to="/shop" className="button button-dark">See what is</Link>
+        </div>}
+    </Reveal>
   );
 }
 

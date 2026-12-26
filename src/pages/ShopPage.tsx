@@ -3,6 +3,7 @@ import { SlidersHorizontal, X } from 'lucide-react';
 import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom';
 import Drawer from '../components/Drawer';
 import ProductCard from '../components/ProductCard';
+import Reveal from '../components/Reveal';
 import { isSoldOut, ONE_SIZE, stockOf } from '../data';
 import type { Product } from '../data';
 import { matchesSearch } from '../lib/search';
@@ -89,7 +90,7 @@ function ShopPage({ newOnly = false }: { newOnly?: boolean }) {
         <button type="button" className="text-button" onClick={clear}>Clear all</button>
       </div>}
 
-      {status === 'loading' && <div className="grid">{[1, 2, 3, 4].map((key) => <div className="card-loading" key={key} />)}</div>}
+      <Reveal ready={status !== 'loading'} placeholder={<div className="grid">{[1, 2, 3, 4].map((key) => <div className="card-loading" key={key} />)}</div>}>
       {status === 'ready' && shown.length === 0 && <div className="empty">
         {active.length > 0
           ? <><p>Nothing matches all of those filters.</p><button type="button" className="button button-dark" onClick={clear}>Clear filters</button></>
@@ -98,6 +99,7 @@ function ShopPage({ newOnly = false }: { newOnly?: boolean }) {
             : <><p>There is nothing in this section right now.</p><Link to="/shop" className="button button-dark">See everything else</Link></>}
       </div>}
       <div className="grid">{shown.slice(0, limit).map((product) => <ProductCard product={product} showNew={showNew} key={product.id} />)}</div>
+      </Reveal>
       {shown.length > limit && <button type="button" className="button button-line show-more" onClick={() => setPaging({ key: listKey, count: limit + PAGE })}>
         Show more ({shown.length - limit} left)
       </button>}

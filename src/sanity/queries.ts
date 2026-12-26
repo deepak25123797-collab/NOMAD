@@ -21,6 +21,7 @@ export const productsQuery = `*[
     name,
     hex,
     "image": image.asset->url,
+    "tryOnImage": tryOnImage.asset->url,
     stockBySize[] { size, quantity }
   },
   sizes,
@@ -45,6 +46,7 @@ export type SanityProduct = {
     name: string;
     hex: string;
     image: string | null;
+    tryOnImage: string | null;
     stockBySize: Array<{ size: string; quantity: number }> | null;
   }> | null;
   sizes: string[] | null;
@@ -70,6 +72,7 @@ export function mapSanityProduct(product: SanityProduct): Product {
       ? product.colorVariants.map((variant) => ({
           ...variant,
           image: variant.image ?? undefined,
+          tryOnImage: variant.tryOnImage ?? undefined,
           stockBySize: variant.stockBySize ?? []
         }))
       : (product.colours ?? []).map((hex) => ({ name: colourName(hex), hex, stockBySize: [] })),

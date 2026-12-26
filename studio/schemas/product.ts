@@ -61,6 +61,13 @@ export const productColorVariant = defineType({
       validation: (rule) => rule.custom((image) => Boolean(image?.asset) || 'Add a photo of the item in this colour.')
     }),
     defineField({
+      name: 'tryOnImage',
+      title: 'Try-on photo (optional)',
+      description: 'The item alone in this colour, laid flat on a plain background, front side up. The size finder\'s figure wears it in this shape. Leave empty to use the photo above.',
+      type: 'image',
+      hidden: ({ document }) => ['Bags', 'Accessories'].includes(String((document as ProductDocument | undefined)?.category ?? ''))
+    }),
+    defineField({
       name: 'stockBySize',
       title: 'How many do you have?',
       description: 'One box for each size ticked on the item. 0 means sold out.',

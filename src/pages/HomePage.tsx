@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import Photo from '../components/Photo';
 import ProductCard from '../components/ProductCard';
+import Reveal from '../components/Reveal';
 import SectionSlider from '../components/SectionSlider';
 import { isSoldOut } from '../data';
 import { FREE_DELIVERY_FROM, formatNpr, OUTSIDE_DELIVERY, VALLEY_DELIVERY } from '../lib/pricing';
@@ -32,10 +33,9 @@ function HomePage() {
           <h2 id="new-in">{settings.homeArrivalsTitle ?? 'New in'}</h2>
           <Link to="/new-arrivals">View all</Link>
         </div>
-        <div className="grid">
-          {status === 'loading' && [1, 2, 3, 4].map((key) => <div className="card-loading" key={key} />)}
-          {featured.map((product) => <ProductCard product={product} key={product.id} />)}
-        </div>
+        <Reveal ready={status !== 'loading'} placeholder={<div className="grid">{[1, 2, 3, 4].map((key) => <div className="card-loading" key={key} />)}</div>}>
+          <div className="grid">{featured.map((product) => <ProductCard product={product} key={product.id} />)}</div>
+        </Reveal>
       </section>
 
       {sections.length > 0 && <SectionSlider sections={sections} />}

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import AccountCheck from '../components/AccountCheck';
 import PasswordInput from '../components/PasswordInput';
+import { PasswordMatch, PasswordRules } from '../components/PasswordRules';
 import Photo from '../components/Photo';
 import { Logo } from '../components/Plate';
 import { api, errorMessage } from '../lib/api';
@@ -75,6 +76,8 @@ function LoginPage() {
   const [forgot, setForgot] = useState(false);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
 
   if (!checked) return <AccountCheck />;
   if (user) return <Navigate to={firstPage(user, state?.from)} replace />;
@@ -120,14 +123,15 @@ function LoginPage() {
             <label className="field"><span>Email</span><input name="email" type="email" autoComplete="email" required maxLength={254} /></label>
             <label className="field"><span>Mobile number</span><input name="phone" type="tel" autoComplete="tel" required pattern="(\+977(?:-| )?)?9[78][0-9]{8}" title="10 digits, starting with 97 or 98" placeholder="98XXXXXXXX" /></label>
           </>}
-          <label className="field"><span>Password</span><PasswordInput name="password" autoComplete={registering ? 'new-password' : 'current-password'} required minLength={registering ? 8 : 1} maxLength={72} />
-            {registering && <small>At least 8 characters, with a capital letter, a small letter and a number.</small>}</label>
-          {registering && <label className="field"><span>Password again</span><PasswordInput name="confirmPassword" autoComplete="new-password" required maxLength={72} /></label>}
+          <label className="field"><span>Password</span><PasswordInput name="password" autoComplete={registering ? 'new-password' : 'current-password'} required minLength={registering ? 8 : 1} maxLength={72} onChange={(event) => setPassword(event.target.value)} aria-describedby={registering ? 'password-rules' : undefined} />
+            {registering && <PasswordRules id="password-rules" value={password} />}</label>
+          {registering && <label className="field"><span>Password again</span><PasswordInput name="confirmPassword" autoComplete="new-password" required maxLength={72} onChange={(event) => setAgain(event.target.value)} aria-describedby="password-match" />
+            <PasswordMatch id="password-match" password={password} again={again} /></label>}
           {problem && <p className="error" role="alert">{problem}</p>}
           <button type="submit" className="button button-dark" disabled={busy}>{busy ? 'One moment…' : registering ? 'Create account' : 'Sign in'}</button>
           {!registering && <button type="button" className="text-button" onClick={() => setForgot(true)}>Forgot your password?</button>}
         </form>
-        <p>{registering ? 'Already have an account?' : 'New here?'} <button type="button" className="text-button" onClick={() => { setRegistering(!registering); setProblem(''); }}>{registering ? 'Sign in' : 'Create an account'}</button></p>
+        <p>{registering ? 'Already have an account?' : 'New here?'} <button type="button" className="text-button" onClick={() => { setRegistering(!registering); setProblem(''); setPassword(''); setAgain(''); }}>{registering ? 'Sign in' : 'Create an account'}</button></p>
         </>}
         <Help />
       </main>

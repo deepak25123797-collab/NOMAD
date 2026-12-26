@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom';
 import Photo from '../components/Photo';
+import Reveal from '../components/Reveal';
 import Skeleton from '../components/Skeleton';
 import { useCatalog } from '../store';
 
 function StoryPage() {
   const { products, settings, status } = useCatalog();
-  if (status === 'loading') return <Skeleton />;
   return (
+    <Reveal ready={status !== 'loading'} placeholder={<Skeleton />}>
     <div className="story">
       <title>Our story | NOMAD Nepal</title>
       <div className="about">
@@ -29,6 +30,7 @@ function StoryPage() {
         </ul>
       </section>}
     </div>
+    </Reveal>
   );
 }
 

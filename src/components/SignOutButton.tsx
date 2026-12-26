@@ -13,7 +13,7 @@ function SignOutButton({ label = 'Sign out', className = 'text-button' }: { labe
       <button type="button" className={className} onClick={() => setAsking(true)}>{label}</button>
       {asking && createPortal(<ConfirmDialog
         title="Sign out?" body="You need your password to sign in again. Your bag and saved items stay in your account."
-        action="Sign out" keep="Stay signed in" onConfirm={signOut} onClose={() => setAsking(false)}
+        action="Sign out" keep="Stay signed in" hold={false} onConfirm={signOut} onClose={() => setAsking(false)}
       />, document.body)}
     </>
   );

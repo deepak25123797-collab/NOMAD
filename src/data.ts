@@ -4,6 +4,8 @@ export type ProductColorVariant = {
   name: string;
   hex: string;
   image?: string;
+  /** A photo of the garment alone, laid flat, for the size finder's figure. */
+  tryOnImage?: string;
   stockBySize: Array<{ size: string; quantity: number }>;
 };
 

@@ -5,6 +5,7 @@ import type { Product } from './data';
 import { api, ApiError } from './lib/api';
 import { groupBySection } from './lib/sections';
 import { mapSanityProduct, productsQuery } from './sanity/queries';
+import { useFitProfile } from './lib/fitProfile';
 import type { SanityProduct } from './sanity/queries';
 import { siteSettingsQuery } from './sanity/settings';
 import type { SanitySiteSettings } from './sanity/settings';
@@ -83,8 +84,10 @@ export const useAccount = create<AccountStore>()((set, get) => ({
     await saveLists();
     await api<void>('POST', '/auth/logout');
     // The bag and saved items now live in the account, so the next person on this device sees none of them.
+    // Body measurements for the size finder are only ever on this device; they go too.
     listsLoadedFor = null;
     useShopper.getState().forgetPerson();
+    useFitProfile.getState().forget();
     set({ user: null, signedOut: true });
   }
 }));

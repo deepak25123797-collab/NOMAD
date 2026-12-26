@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import StudioLink from '../components/StudioLink';
 import PasswordInput from '../components/PasswordInput';
+import { PasswordMatch, PasswordRules } from '../components/PasswordRules';
 import { StatusTag } from '../components/Plate';
 import SignOutButton from '../components/SignOutButton';
 import type { Order } from '../data';
@@ -15,6 +16,8 @@ function DetailsForm({ user }: { user: Account }) {
   const setUser = useAccount((state) => state.setUser);
   const [message, setMessage] = useState({ text: '', isError: false });
   const [busy, setBusy] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [again, setAgain] = useState('');
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -33,6 +36,8 @@ function DetailsForm({ user }: { user: Account }) {
       });
       setUser(result.user);
       element.querySelectorAll<HTMLInputElement>('[name$="assword"]').forEach((input) => { input.value = ''; });
+      setNewPassword('');
+      setAgain('');
       setMessage({ text: 'Saved.', isError: false });
     } catch (error) {
       setMessage({ text: errorMessage(error), isError: true });
@@ -47,8 +52,10 @@ function DetailsForm({ user }: { user: Account }) {
       <label className="field"><span>Username</span><input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={30} pattern=" *(?:[A-Za-z0-9_]|-)+ *" title="Letters, numbers, - and _ only" defaultValue={user.username} /></label>
       <label className="field"><span>Email</span><input name="email" type="email" autoComplete="email" required maxLength={254} defaultValue={user.email} /></label>
       <label className="field"><span>Mobile number</span><input name="phone" type="tel" autoComplete="tel" required pattern="(\+977(?:-| )?)?9[78][0-9]{8}" defaultValue={user.phone} /></label>
-      <label className="field"><span>New password (leave empty to keep the old one)</span><PasswordInput name="newPassword" autoComplete="new-password" minLength={8} maxLength={72} /></label>
-      <label className="field"><span>New password again</span><PasswordInput name="confirmNewPassword" autoComplete="new-password" maxLength={72} /></label>
+      <label className="field"><span>New password (leave empty to keep the old one)</span><PasswordInput name="newPassword" autoComplete="new-password" minLength={8} maxLength={72} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} aria-describedby={newPassword ? 'new-password-rules' : undefined} />
+        {newPassword && <PasswordRules id="new-password-rules" value={newPassword} />}</label>
+      <label className="field"><span>New password again</span><PasswordInput name="confirmNewPassword" autoComplete="new-password" maxLength={72} value={again} onChange={(event) => setAgain(event.target.value)} aria-describedby="new-password-match" />
+        <PasswordMatch id="new-password-match" password={newPassword} again={again} /></label>
       <label className="field"><span>Current password, to save changes</span><PasswordInput name="currentPassword" autoComplete="current-password" required maxLength={72} /></label>
       {message.text && <p className={message.isError ? 'error' : 'success'} role="status">{message.text}</p>}
       <button type="submit" className="button button-dark" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>

@@ -23,6 +23,7 @@
     "sanity:token": "tsx scripts/sanity-token.ts",
     "db:backup": "tsx scripts/backup.ts",
     "test:api": "node --test tests/api.test.mjs",
+    "test:fit": "node --import tsx --test tests/fit.test.ts",
     "db:backup:get": "node scripts/backup-get.mjs"
   },
   "dependencies": {

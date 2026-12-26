@@ -180,6 +180,9 @@ main p a:not(.button), main dd a, .plain a { text-decoration: underline; text-un
 .sizes button[aria-pressed='true'] { border-color: var(--color-ink); background: var(--color-ink); color: #fff; }
 /* The line is always there, so the buttons below do not jump when "Choose a size first" appears. */
 .product-hint { min-height: 1.5em; }
+.size-finder { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.size-finder .button { display: inline-flex; gap: 8px; align-items: center; }
+.size-finder p { color: #3d4247; }
 .product-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .product-actions .button { min-height: 54px; }
 .product-sold { padding: 14px 16px 11px; border-radius: var(--radius); background: var(--color-tarmac); font-weight: 600; }
@@ -347,3 +350,69 @@ main p a:not(.button), main dd a, .plain a { text-decoration: underline; text-un
   .fields .field-name, .fields .field-phone { grid-column: 1 / -1; }
 }
 @media (max-width: 420px) { .plate-logo { font-size: 17px; } .notice { font-size: 14px; } }
+
+/* Motion. Everything below stops when animations are turned off (index.css), except the hold fill, which is the
+   only way to see how long is left. */
+
+/* Loading outlines fade away over the content as it fades in. */
+.reveal { position: relative; }
+.reveal-ghost { position: absolute; inset: 0 0 auto; z-index: 1; pointer-events: none; animation: vanish .36s ease-out forwards; }
+.reveal-in { animation: appear .36s ease-out; }
+@keyframes vanish { to { opacity: 0; } }
+
+/* Order progress: each finished step fills in turn and joins the next across the gap, as one line. */
+.steps li { position: relative; }
+.steps .done { border-color: var(--color-line); }
+.steps .done::before { content: ''; position: absolute; top: -5px; right: 0; left: 0; height: 5px; background: var(--color-delivered); transform-origin: left; animation: step-fill .38s cubic-bezier(.4, 0, .2, 1) calc(var(--step, 0) * .38s) both; }
+.steps .done + .done::before { left: -9px; }
+@keyframes step-fill { from { transform: scaleX(0); } }
+
+/* Password rules tick off while typing. */
+.password-rules { display: grid; gap: 3px; margin-top: 2px; color: var(--color-muted); font-size: 15px; }
+.password-rules li { display: flex; align-items: center; gap: 8px; transition: color .2s; }
+.password-rules .met { color: var(--color-delivered); }
+.rule-mark { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 50%; }
+.password-rules .met .rule-mark { border-color: var(--color-delivered); background: var(--color-delivered); color: #fff; animation: rule-pop .3s cubic-bezier(.2, 1.6, .4, 1); }
+.rule-mark svg { width: 11px; height: 11px; stroke-width: 3.5; }
+@keyframes rule-pop { from { transform: scale(.4); } }
+.password-match { display: flex; align-items: center; gap: 6px; }
+.field .password-match.met { color: var(--color-delivered); }
+.password-match svg { width: 15px; height: 15px; stroke-width: 3; }
+
+/* Lists give a little at their ends and spring back. */
+.elastic { overscroll-behavior: none; }
+.elastic > * { translate: var(--pull-x, 0px) var(--pull-y, 0px); }
+.elastic-spring > * { transition: translate .46s cubic-bezier(.25, 1.35, .45, 1); }
+
+/* Swiping a bag line left uncovers Remove as it goes. */
+.bag-lines li { position: relative; overflow-x: clip; touch-action: pan-y; }
+.bag-lines li > :not(.swipe-action) { translate: var(--swipe, 0px) 0; }
+.bag-lines li.swipe-spring > :not(.swipe-action) { transition: translate .32s cubic-bezier(.2, .9, .3, 1); }
+.swipe-action { position: absolute; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; box-sizing: border-box; width: var(--reveal, 0px); padding-right: min(18px, var(--reveal, 0px)); overflow: hidden; background: var(--color-plate); color: rgb(255 255 255 / var(--reveal-shown, 0)); font-weight: 600; white-space: nowrap; pointer-events: none; }
+.swipe-action svg { flex: none; width: 18px; }
+.bag-lines li.swipe-spring .swipe-action { transition: width .32s cubic-bezier(.2, .9, .3, 1), padding .32s; }
+.bag-lines li.leaving { overflow: hidden; padding-block: 0; border-bottom-color: transparent; opacity: 0; transition: height .3s ease, padding .3s ease, opacity .22s ease, border-color .3s; }
+
+/* Hold to confirm: the button fills while held and empties if let go early. */
+.hold-button { position: relative; overflow: hidden; isolation: isolate; -webkit-touch-callout: none; touch-action: none; user-select: none; }
+.hold-fill { position: absolute; inset: 0; z-index: -1; background: var(--color-plate); transform: scaleX(0); transform-origin: left; transition: transform .2s ease-out; }
+.hold-button.holding .hold-fill { transform: scaleX(1); transition: transform var(--hold-ms, .9s) linear; }
+@media (prefers-reduced-motion: reduce) { .hold-button.holding .hold-fill { transition: transform var(--hold-ms, .9s) linear !important; } }
+.confirm .hold-hint { color: var(--color-muted); font-size: 15px; text-align: right; }
+.confirm .hold-hint-shown { color: var(--color-plate); font-weight: 500; }
+
+/* A small burst of confetti for a new order. */
+.burst-anchor { position: relative; display: inline-block; }
+.burst { position: absolute; top: 50%; left: 50%; pointer-events: none; }
+.burst i { position: absolute; top: -3px; left: -3px; width: 6px; height: 6px; opacity: 0; animation: burst .95s cubic-bezier(.15, .7, .3, 1) var(--delay, 0ms) forwards; }
+@keyframes burst {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(.6); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 16px)) rotate(var(--turn)) scale(1); }
+}
+
+/* When the last item goes, the empty message rises into its place. */
+.empty { animation: rise-in .4s ease-out; }
+@keyframes rise-in { from { opacity: 0; translate: 0 10px; } }
+.card-leaving { pointer-events: none; animation: card-out .32s ease forwards; }
+@keyframes card-out { to { opacity: 0; scale: .94; } }
