@@ -16,7 +16,9 @@ type PhotoProps = {
 };
 
 function Photo({ src, alt, sizes, focus, className, eager = false }: PhotoProps) {
-  if (!src) return <span className={`photo-missing ${className ?? ''}`} role="img" aria-label={alt} />;
+  if (!src) return alt
+    ? <span className={`photo-missing ${className ?? ''}`} role="img" aria-label={alt} />
+    : <span className={`photo-missing ${className ?? ''}`} aria-hidden="true" />;
   const style: CSSProperties | undefined = focus ? { objectPosition: focus } : undefined;
   return (
     <img

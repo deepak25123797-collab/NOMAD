@@ -4,6 +4,7 @@ dotenv.config();
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
+import { verifiedDatabaseUrl } from '../server/env.ts';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL must be configured before promoting an account.');
@@ -13,7 +14,7 @@ if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
   throw new Error('Usage: npm run admin:promote -- <registered-email>');
 }
 
-const pool = new Pool({ connectionString: databaseUrl });
+const pool = new Pool({ connectionString: verifiedDatabaseUrl(databaseUrl) });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
 try {

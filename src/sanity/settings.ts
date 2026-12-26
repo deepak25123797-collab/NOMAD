@@ -3,7 +3,7 @@ export type SanitySiteSettings = Partial<Record<
   | 'homeArrivalsTitle' | 'lookbookTitle' | 'lookbookImage' | 'storyHeading' | 'storyBody'
   | 'contactTitle' | 'contactBody' | 'contactPhone' | 'whatsappNumber' | 'contactEmail'
   | 'instagramUrl' | 'facebookUrl' | 'tiktokUrl' | 'returnsPolicy' | 'esewaNumber' | 'khaltiNumber' | 'walletName'
-  | 'esewaCode' | 'khaltiCode',
+  | 'esewaCode' | 'khaltiCode' | 'businessName' | 'businessAddress' | 'panNumber',
   string | null
 >>;
 
@@ -18,7 +18,8 @@ export const siteSettingsQuery = `*[_type == "siteSettings"][0] {
   contactTitle, contactBody, contactPhone, whatsappNumber, contactEmail,
   instagramUrl, facebookUrl, tiktokUrl,
   returnsPolicy,
-  esewaNumber, khaltiNumber, walletName, esewaCode, khaltiCode
+  esewaNumber, khaltiNumber, walletName, esewaCode, khaltiCode,
+  businessName, businessAddress, panNumber
 }`;
 
 export function whatsappLink(number: string, message: string) {

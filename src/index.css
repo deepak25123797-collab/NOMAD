@@ -7,9 +7,11 @@
   --color-ink: #16181a;
   --color-muted: #5b6066;
   --color-line: #d5d8db;
+  /* Borders of things you press or type in: 3:1 against white and tarmac, as WCAG asks of controls. */
+  --color-edge: #868b91;
   --color-tarmac: #f1f2f4;
   --color-delivered: #1f6b3a;
-  --font-sans: 'Anek Latin', 'Anek Devanagari', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --font-sans: 'Anek Latin Variable', 'Anek Devanagari Variable', 'Noto Sans Devanagari', system-ui, sans-serif;
 }
 
 :root {
@@ -62,11 +64,14 @@ h2 { font-size: clamp(22px, 2.2vw, 28px); }
 .field > span, .field > label { font-weight: 500; font-size: 16px; }
 .field small { color: var(--color-muted); }
 .field em { color: var(--color-plate); font-style: normal; font-size: 15px; }
-input:not([type='checkbox'], [type='radio'], [type='color'], [type='file']), select, textarea { width: 100%; min-height: 48px; padding: 8px 12px 5px; border: 1px solid #9a9fa5; border-radius: var(--radius); background: #fff; font-size: 17px; }
+input:not([type='checkbox'], [type='radio'], [type='color'], [type='file']), select, textarea { width: 100%; min-height: 48px; padding: 8px 12px 5px; border: 1px solid var(--color-edge); border-radius: var(--radius); background: #fff; font-size: 17px; }
 textarea { line-height: 1.45; }
 [aria-invalid='true'] { border-color: var(--color-plate) !important; box-shadow: 0 0 0 1px var(--color-plate); }
 input[type='checkbox'], input[type='radio'] { width: 19px; height: 19px; flex: none; accent-color: var(--color-ink); }
 .check { display: flex; align-items: center; gap: 9px; }
+.check-top { align-items: flex-start; }
+.check-top input { flex: none; width: 20px; height: 20px; margin-top: 2px; }
+.check-top a { text-decoration: underline; text-underline-offset: 3px; }
 .stack { display: grid; gap: 18px; }
 .error { color: var(--color-plate); font-weight: 500; }
 .success { color: var(--color-delivered); font-weight: 500; }

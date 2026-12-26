@@ -100,7 +100,7 @@ function ProductDetails({ product }: { product: Product }) {
             <Link to="/">Home</Link><span aria-hidden="true">/</span><Link to={`/shop/${sectionSlug(product.category)}`}>{product.category}</Link>
           </nav>
           <h1>{product.name}</h1>
-          <p className="product-price">{formatNpr(product.price)}</p>
+          <p className="product-price">{formatNpr(product.price)} <small>plus 13% VAT</small></p>
 
           <div className="product-options" ref={options}>
           {product.colorVariants.length > 1

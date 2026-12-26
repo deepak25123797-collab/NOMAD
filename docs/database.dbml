@@ -43,6 +43,8 @@ Table User {
   passwordResetAskedAt timestamp [note: 'Set by "Forgot password"; the owner sends a new one']
   bag json [not null, default: '[]', note: '[{ productId, size, colour, quantity }] so the bag survives signing out']
   saved "varchar[]" [not null, default: '{}', note: 'Favourite product ids (Sanity)']
+  termsAcceptedAt timestamp [note: 'When they ticked "I agree to the terms" at sign-up. Empty for accounts made before 26 Dec 2026']
+  termsVersion varchar [note: 'Which version of the terms they agreed to, as 2026-12-26']
   createdAt timestamp [not null, default: `now()`]
   updatedAt timestamp [not null]
 

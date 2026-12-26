@@ -22,17 +22,17 @@ function Header() {
 
   return (
     <>
-      <div className="notice">
+      <aside className="notice" aria-label="Shop news">
         <p>{settings.announcement ?? `Free delivery across Nepal on orders over ${formatNpr(FREE_DELIVERY_FROM)}`}</p>
-        <nav aria-label="Help">
+        <nav aria-label="Quick links">
           <Link to="/track">Track an order</Link>
           <Link to="/delivery">Delivery</Link>
           {user?.role === 'ADMIN' && <StudioLink label="Studio" />}
         </nav>
-      </div>
+      </aside>
       <header className="header">
         <button type="button" className="icon-button header-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => open('menu')}><Menu /></button>
-        <Link to="/" className="header-logo" aria-label="NOMAD Nepal, home"><Logo /></Link>
+        <Link to="/" className="header-logo"><Logo /><span className="sr-only">, home</span></Link>
         <nav className="sections" aria-label="Sections">
           <NavLink to="/new-arrivals">New in</NavLink>
           {sections.map(({ name, slug }) => <NavLink to={`/shop/${slug}`} key={slug}>{name}</NavLink>)}
@@ -59,7 +59,7 @@ function MenuDrawer({ onClose }: { onClose: () => void }) {
     <Drawer title="Menu" side="left" onClose={onClose} footer={user && <>
       <SignOutButton label={<><LogOut />Sign out</>} className="button button-line menu-sign-out" />
     </>}>
-      <nav className="menu-sections" aria-label="Sections">
+      <nav className="menu-sections" aria-label="Shop sections">
         <Link to="/new-arrivals">New in</Link>
         {sections.map(({ name, slug, items }) => (
           <Link to={`/shop/${slug}`} key={slug}>{name}<Photo src={items[0].image} focus={items[0].focus} alt="" sizes="48px" /></Link>
@@ -108,7 +108,7 @@ function SearchDrawer({ onClose }: { onClose: () => void }) {
               </Link></li>
             ))}</ul>
           : <p>Nothing matches “{query}”. Try a section, a colour or a shorter word.</p>
-        : <nav className="chips" aria-label="Sections">{sections.map(({ name, slug }) => <Link to={`/shop/${slug}`} key={slug}>{name}</Link>)}</nav>}
+        : <nav className="chips" aria-label="Browse sections">{sections.map(({ name, slug }) => <Link to={`/shop/${slug}`} key={slug}>{name}</Link>)}</nav>}
     </Drawer>
   );
 }
@@ -151,13 +151,18 @@ function Footer() {
         <Link to="/track">Track or cancel an order</Link>
         <Link to="/delivery">Delivery and payment</Link>
         <Link to="/contact">Contact</Link>
+        <Link to="/returns">Returns and refunds</Link>
       </nav>
       <nav aria-labelledby="footer-nomad">
         <h2 id="footer-nomad">NOMAD</h2>
         <Link to="/story">Our story</Link>
+        <Link to="/privacy">Privacy</Link>
+        <Link to="/terms">Terms</Link>
+        {/* Made by the build (vite.config.ts), so it is a file, not a page of the app. */}
+        <a href="/third-party-licenses.md">Open-source licences</a>
         {social.map(([name, url]) => url && <a href={url} key={name} target="_blank" rel="noreferrer">{name}</a>)}
       </nav>
-      <p className="footer-end">© {YEAR} NOMAD Nepal. Prices in Nepali rupees. Pay by cash on delivery{wallets.map((name) => `, ${name}`).join('')}.</p>
+      <p className="footer-end">© {YEAR} {settings.businessName || 'NOMAD Nepal'}{settings.panNumber && `, PAN ${settings.panNumber}`}. Prices in Nepali rupees. Pay by cash on delivery{wallets.map((name) => `, ${name}`).join('')}.</p>
     </footer>
   );
 }

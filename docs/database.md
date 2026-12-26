@@ -4,6 +4,8 @@
 
 To see it as a picture you can move around, paste [database.dbml](database.dbml) into [dbdiagram.io](https://dbdiagram.io/d).
 
+Who can see each piece of this, and how long it is kept: [5. Backend schema](05-backend-schema.md).
+
 Products are not in Postgres. An order item stores the Sanity product id plus a copy (snapshot) of the name,
 size, colour, photo and price at the time of the order.
 
@@ -24,6 +26,8 @@ erDiagram
     json bag "the bag, kept across sign-outs"
     string_array saved "favourite product ids"
     datetime passwordResetAskedAt
+    datetime termsAcceptedAt "when they agreed at sign-up"
+    string termsVersion "which terms, as 2026-12-26"
   }
   Address {
     string id PK

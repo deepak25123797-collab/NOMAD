@@ -198,7 +198,7 @@ function CheckoutPage() {
         <button type="submit" className="button button-red button-wide" disabled={sending}>
           {sending ? 'Placing your order…' : details.district || delivery === 0 ? `Place order, ${formatNpr(total)}` : 'Place order'}
         </button>
-        <p className="muted">You can cancel from your order page until we confirm it.</p>
+        <p className="muted">By placing this order you agree to our <Link to="/terms" target="_blank" rel="noopener">terms of service</Link> and <Link to="/returns" target="_blank" rel="noopener">returns policy</Link>. You can cancel from your order page until we confirm it.</p>
       </form>
     </div>
   );

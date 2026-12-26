@@ -1,0 +1,58 @@
+# Security audit, 26 December 2026
+
+[All documentation](README.md)
+
+Every check below was run against the code and against a production build of the server, not taken on trust. No
+real secret was found in the code, in the built pages, or anywhere in the git history (94 commits on every branch).
+Three things are left that code alone cannot finish; they are under [Actions](#actions).
+
+## The checklist
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| API keys not in code | Pass | Every key comes from environment variables. The browser gets only the Sanity project id and dataset, which are public by design. The built pages were searched for the real keys: none. |
+| `.env` never on GitHub | Pass | `.env`, `.env.*` and `*.local` are ignored. Only `.env.example`, with placeholders, is tracked. |
+| Old keys in git history | Pass | Each real value in `.env.local` (database URL, auth secret, Sanity token, backup passphrase) was searched for in every commit: 0 matches. A pattern search for other kinds of keys (GitHub, AWS, private keys, JWTs) found none either. |
+| Admin pages need an admin | Pass | Every `/api/admin/...` route runs `requireAdmin` (signed in, role ADMIN). Tried without signing in: 401 on all of them. A forged session cookie is refused. |
+| Each user sees only their own data | Pass | Bag, saved items, addresses and order lists are read by the signed-in user's id. Another person's order opens only with its number (16.7 million possibilities a day) plus the phone number on it, 40 tries per 15 minutes. |
+| Prices cannot be changed by the shopper | Pass | Orders send only product, size, colour and quantity. Prices, shipping and tax are worked out on the server from Sanity. |
+| Every form input checked | Pass | Every request body goes through a zod schema. JSON bodies are limited to 64 KB. |
+| SQL injection | Pass | All database access goes through Prisma with parameters; there is no raw SQL. |
+| Passwords hashed | Pass | Argon2id, OWASP settings. One old bcrypt hash is left and is upgraded at that person's next sign-in. |
+| Weak and common passwords refused | Fixed today | A common word with numbers added ("Password123", "Nepal2025") and the person's own name, username or email are refused. Tests: `npm run test:passwords`. |
+| XSS | Pass | React escapes all text, nothing uses `dangerouslySetInnerHTML`, the content policy allows scripts only from the shop, and social links must start with `https://`. |
+| Rate limits | Pass, see action 1 | 600 API requests a minute per connection; 10 wrong sign-ins per 15 minutes per connection and per account; limits on sign-up, orders, order lookups and bag saves. |
+| CORS only for our own domain | Pass | The server sends no CORS headers, so other sites cannot read answers. A POST from another site, or with no origin, is refused with 403. |
+| Security headers | Pass | Checked on a production build: content policy, HSTS, `X-Frame-Options: SAMEORIGIN`, `nosniff`, `Referrer-Policy: no-referrer`, no `X-Powered-By`. |
+| Debug mode off | Pass | `NODE_ENV=production` on Render. Errors answer "Something went wrong" with no details or stack. The build has no source maps. |
+| Exposed files | Pass | `/.env`, `/.git/config`, `/package.json`, server source, `/render.yaml` and `../` tricks were requested: each returns the shop's home page or 404, never the file. |
+| Uploads checked | Pass | Admin only, 10 MB at most, JPG, PNG or WebP, and the file's own first bytes must match, whatever the browser claims. |
+| Packages up to date | Fixed today | Shop: `npm audit` now finds 0. The `mysql2` advisory came from the Prisma tools; it is pinned to the fixed 3.27.0. Studio: Sanity 7.1.0, 26 advisories down to 17, all inside Sanity's own build tools, which never run on the live site. |
+| Unused code removed | Fixed today | `eslint.config.mjs` (a leftover Next.js config for a linter that is not installed) and the unused `@neon/env` package are gone. |
+| Database connection | Fixed today | TLS 1.3 with the certificate checked and `channel_binding=require`. The code now asks for `verify-full`, because the next major version of `pg` would otherwise stop checking the certificate. |
+| Database private | Partly, see actions 2 and 3 | Neon needs the password and an encrypted connection, but accepts connections from any address. The shop connects as the database owner. |
+
+## Actions
+
+1. **Confirm the proxy setting on Render.** `TRUST_PROXY_HOPS` is 3, a number reported by Render users and not
+   documented by Render. If it is too high, someone can fake their address and avoid the per-connection limits; the
+   per-account sign-in limit still holds. If it is too low, every visitor shares one limit. Check once after the next
+   deploy that two different phones get separate limits.
+2. **Give the shop its own database role.** It now signs in as `neondb_owner`, which can create roles and databases.
+   A role that can only read and write the shop's tables would limit the damage if the server were ever broken into.
+   Migrations keep using the owner. This changes the live database and Render's settings, so it needs its own change.
+3. **Keep the database password private.** Neon's IP allow list needs a paid plan. Until then, the random
+   password is what protects the database: change it in Neon (and in Render and the GitHub secret) if it is ever
+   shared, pasted in a chat or shown in a screenshot.
+
+## Smaller points
+
+- Signing out deletes the session cookie on that device but does not cancel the session itself: a stolen cookie works
+  for up to 7 days, or until the password changes. A session version on each account would fix this; it needs a
+  database migration.
+- Rate limits live in the server's memory and reset when it restarts ([Gaps found](review-gaps-found.md)).
+- Prisma 8 changes how the database client is loaded (there is no `@prisma/client` 8), so it is a separate upgrade.
+- `npm install` holds back the install scripts of `prisma`, `@prisma/engines` and `esbuild`. Everything builds and runs
+  without them, and holding them back protects against a poisoned package, so leave it that way.
+- `npm run test:api` uses the database in `.env.local`, which on the owner's computer is the live one. It creates one
+  test account and deletes it at the end. CI runs the same tests against its own empty database.

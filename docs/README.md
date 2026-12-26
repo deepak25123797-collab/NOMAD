@@ -18,6 +18,17 @@ To open one: go to [app.diagrams.net](https://app.diagrams.net), choose **Open E
 file, or install the "Draw.io Integration" extension in VS Code and open the file there. The draw.io files
 are a copy of the diagrams on these pages: after changing a flow, change both.
 
+## Start here: the six documents
+1. [Product requirements](01-product-requirements.md): what the shop does, feature by feature
+2. [Technical requirements](02-technical-requirements.md): the tools and versions it is built on, and the rules for adding more
+3. [App flow](03-app-flow.md): which page comes next when someone clicks
+4. [Design brief](04-design-brief.md): colours, fonts, components and words, so every screen stays on brand
+5. [Backend schema](05-backend-schema.md): where customer data lives, who can see it, how long it is kept
+6. [Implementation plan](06-implementation-plan.md): what is done, what is waiting, what comes next
+
+The shop's own policy pages, open to everyone: `/privacy`, `/terms`, `/returns`. Their text is in
+`src/pages/LegalPages.tsx` and must stay true to the code.
+
 ## How we work
 - [Design first, code last](process-design-first.md): diagrams, flows and design meetings before code
 
@@ -44,3 +55,4 @@ are a copy of the diagrams on these pages: after changing a flow, change both.
 
 ## Review
 - [Gaps found while drawing the flows](review-gaps-found.md)
+- [Security audit, 26 December 2026](review-security-audit.md)

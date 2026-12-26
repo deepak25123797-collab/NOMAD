@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import ConfirmDialog from '../components/ConfirmDialog';
 import StudioLink from '../components/StudioLink';
 import PasswordInput from '../components/PasswordInput';
 import { PasswordMatch, PasswordRules } from '../components/PasswordRules';
@@ -63,6 +65,58 @@ function DetailsForm({ user }: { user: Account }) {
   );
 }
 
+/** The customer's own data: a copy of all of it, or the account deleted. See the privacy policy. */
+function YourData({ user }: { user: Account }) {
+  const forgetDeleted = useAccount((state) => state.forgetDeleted);
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState('');
+  const [asking, setAsking] = useState(false);
+
+  const download = async () => {
+    setBusy(true);
+    setProblem('');
+    try {
+      const data = await api<unknown>('GET', '/account/data');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      link.download = `nomad-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    } catch (error) {
+      setProblem(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="your-data">
+      <h2>Your data</h2>
+      <p>Download a file with everything we keep about your account and orders. <Link to="/privacy">How we use it</Link></p>
+      <p><button type="button" className="button button-line" disabled={busy} onClick={() => void download()}>{busy ? 'One moment…' : 'Download my data'}</button></p>
+      {problem && <p className="error" role="alert">{problem}</p>}
+      {user.role === 'CUSTOMER' && <>
+        <h3>Delete your account</h3>
+        <p>This deletes your account, saved addresses, bag and saved items straight away, and cannot be undone. We keep your past orders as sales records, as the law requires, but no longer linked to you.</p>
+        <form className="stack" onSubmit={(event) => { event.preventDefault(); setAsking(true); }}>
+          <label className="field"><span>Your password, to delete the account</span><PasswordInput name="deletePassword" autoComplete="current-password" required maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+          <button type="submit" className="button button-line button-danger">Delete my account</button>
+        </form>
+      </>}
+      {asking && createPortal(<ConfirmDialog
+        title="Delete your account?" body="Your account, addresses, bag and saved items are deleted for good. Orders on the way must be cancelled or delivered first."
+        action="Delete my account" keep="Keep my account"
+        onConfirm={async () => {
+          await api<void>('POST', '/account/delete', { password });
+          forgetDeleted();
+        }}
+        onClose={() => setAsking(false)}
+      />, document.body)}
+    </section>
+  );
+}
+
 function AccountPage() {
   const user = useAccount((state) => state.user);
   const [orders, setOrders] = useState<Order[] | null>(null);
@@ -109,6 +163,7 @@ function AccountPage() {
         </section>
         <section><h2>Your details</h2><DetailsForm user={user} /></section>
       </div>
+      <YourData user={user} />
     </div>
   );
 }

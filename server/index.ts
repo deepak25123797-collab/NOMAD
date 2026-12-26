@@ -1,4 +1,4 @@
-import './env.js';
+import { verifiedDatabaseUrl } from './env.js';
 import { createHmac } from 'node:crypto';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
@@ -10,6 +10,7 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { z } from 'zod';
+import { accountRouter, TERMS_VERSION } from './account.js';
 import { catalogRouter } from './catalog.js';
 import { customersRouter, stillWaiting } from './customers.js';
 import { keepAwake, readOrigins } from './hosting.js';
@@ -17,7 +18,7 @@ import { checkSanityToken, currentToken, sanityTokenState, switchToken, whenToke
 import { ensureLocalToken, isOwnComputer } from './localToken.js';
 import { log, requestLog, speedReport } from './observability.js';
 import { ordersRouter } from './orders.js';
-import { checkPassword, dummyHash, hashPassword } from './passwords.js';
+import { checkPassword, dummyHash, guessableReason, hashPassword } from './passwords.js';
 import { shopperRouter } from './shopper.js';
 import { firstIssue, phoneSchema } from './validation.js';
 
@@ -27,7 +28,7 @@ if (!databaseUrl) throw new Error('DATABASE_URL must be configured before starti
 if (!authSecret || authSecret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters.');
 
 // Time limits, so a stuck database answer cannot hold a request (and the person waiting) forever.
-const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000, query_timeout: 20_000, idleTimeoutMillis: 30_000 });
+const pool = new Pool({ connectionString: verifiedDatabaseUrl(databaseUrl), connectionTimeoutMillis: 10_000, query_timeout: 20_000, idleTimeoutMillis: 30_000 });
 // Neon closes connections that sit idle. Without this listener, Node treats that as an unhandled error and the whole shop stops.
 pool.on('error', (error) => log('warn', 'Database connection dropped; a new one opens on the next request.', { error: error.name }));
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
@@ -58,8 +59,9 @@ const shopHeaders = helmet({
     directives: {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-      fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      // The fonts are served from the shop itself, so visitors' addresses are not sent to Google.
+      fontSrc: ["'self'"],
       imgSrc: ["'self'", 'data:', 'blob:', 'https://cdn.sanity.io'],
       connectSrc: ["'self'", 'https://*.sanity.io'],
       // Only the shop's own pages may frame it: Studio's Orders tab shows /admin in a frame. Other sites cannot (clickjacking).
@@ -139,24 +141,34 @@ const passwordSchema = z.string()
   .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'That password is too long. Use a shorter one.')
   .regex(/[A-Z]/, 'Add a capital letter to the password.')
   .regex(/[a-z]/, 'Add a small letter to the password.')
-  .regex(/[0-9]/, 'Add a number to the password.')
-  .refine((value) => !new Set(['password1', 'password123', 'welcome123', 'qwerty123']).has(value.toLowerCase()), 'Choose a less common password.');
+  .regex(/[0-9]/, 'Add a number to the password.');
 
-const registerSchema = z.object({
+const accountSchema = z.object({
   name: z.string().trim().min(2, 'Enter your full name.').max(100, 'That name is too long.'),
   username: z.string().trim().min(3, 'Use at least 3 characters for the username.').max(30, 'Use at most 30 characters for the username.')
     .regex(/^[A-Za-z0-9_-]+$/, 'Use only letters, numbers, - and _ in the username.'),
   email: z.string().trim().toLowerCase().max(254, 'That email address is too long.').email('Enter a valid email address.'),
-  phone: phoneSchema,
-  password: passwordSchema
+  phone: phoneSchema
+});
+const registerSchema = accountSchema.extend({
+  password: passwordSchema,
+  // Both boxes on the sign-up form. Neither is ticked for them.
+  acceptedTerms: z.literal(true, { error: 'Tick the box to agree to the terms of service and privacy policy.' }),
+  confirmedAge: z.literal(true, { error: 'Tick the box to confirm you are 18 or older, or have your parent\'s or guardian\'s permission.' })
+}).superRefine(({ password, name, username, email }, context) => {
+  const reason = guessableReason(password, { name, username, email });
+  if (reason) context.addIssue({ code: 'custom', path: ['password'], message: reason });
 });
 const loginSchema = z.object({
   username: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(72)
 });
-const profileUpdateSchema = registerSchema.omit({ password: true }).extend({
+const profileUpdateSchema = accountSchema.extend({
   currentPassword: z.string().min(1, 'Enter your current password.').max(72),
   newPassword: passwordSchema.optional()
+}).superRefine(({ newPassword, name, username, email }, context) => {
+  const reason = newPassword && guessableReason(newPassword, { name, username, email });
+  if (reason) context.addIssue({ code: 'custom', path: ['newPassword'], message: reason });
 });
 const accountFields = { id: true, name: true, username: true, email: true, phone: true, role: true } as const;
 const signInFields = { ...accountFields, passwordHash: true, passwordResetAskedAt: true } as const;
@@ -272,7 +284,10 @@ app.post('/api/auth/register', registerLimiter, async (request, response) => {
   }
   const passwordHash = await hashPassword(password);
   try {
-    const user = await prisma.user.create({ data: { name, username, email, phone, passwordHash }, select: accountFields });
+    const user = await prisma.user.create({
+      data: { name, username, email, phone, passwordHash, termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION },
+      select: accountFields
+    });
     setSessionCookie(response, await createSession({ id: user.id, passwordHash }));
     response.status(201).json({ user });
   } catch (error) {
@@ -300,7 +315,7 @@ app.post('/api/auth/login', authLimiter, accountLoginLimiter, async (request, re
   // They remembered it after all, so the owner has nothing left to do about a forgotten password either.
   const passwordHash = check.upgrade ?? found.passwordHash;
   if (check.upgrade || found.passwordResetAskedAt) {
-    await prisma.user.update({ where: { id: found.id }, data: { passwordHash, passwordResetAskedAt: null } });
+    await prisma.user.update({ where: { id: found.id }, data: { passwordHash, passwordResetAskedAt: null }, select: { id: true } });
   }
   setSessionCookie(response, await createSession({ id: found.id, passwordHash }));
   const { passwordHash: _secret, passwordResetAskedAt: _asked, ...user } = found;
@@ -315,7 +330,7 @@ app.post('/api/auth/forgot', forgotLimiter, async (request, response) => {
     return;
   }
   const found = await findByLogin(parsed.data.username);
-  if (found?.role === 'CUSTOMER') await prisma.user.update({ where: { id: found.id }, data: { passwordResetAskedAt: new Date() } });
+  if (found?.role === 'CUSTOMER') await prisma.user.update({ where: { id: found.id }, data: { passwordResetAskedAt: new Date() }, select: { id: true } });
   // The same answer either way, so this cannot be used to find out who has an account.
   response.status(204).end();
 });
@@ -366,6 +381,7 @@ app.post('/api/auth/logout', (_request, response) => {
 });
 
 app.use('/api/shopper', shopperRouter({ prisma, getSession }));
+app.use('/api/account', accountRouter({ prisma, getSession, clearSession: clearSessionCookie }));
 app.use('/api', ordersRouter({ prisma, getSession, requireAdmin }));
 /** The numbers on the admin menu: what is waiting for the owner. */
 app.get('/api/admin/waiting', requireAdmin, async (_request, response) => {

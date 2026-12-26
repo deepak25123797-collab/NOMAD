@@ -54,7 +54,7 @@ export function shopperRouter({ prisma, getSession }: {
       return;
     }
     const saved = [...new Set(parsed.data.saved)];
-    await prisma.user.update({ where: { id: session.id }, data: { bag: parsed.data.bag, saved } });
+    await prisma.user.update({ where: { id: session.id }, data: { bag: parsed.data.bag, saved }, select: { id: true } });
     response.status(204).end();
   });
 

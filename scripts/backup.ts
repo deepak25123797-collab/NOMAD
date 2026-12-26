@@ -14,6 +14,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import dotenv from 'dotenv';
 import pg from 'pg';
+import { verifiedDatabaseUrl } from '../server/env.ts';
 
 const KEEP = 14;
 const DAY = 24 * 60 * 60 * 1000;
@@ -32,7 +33,7 @@ async function backUp() {
   const newest = copies().at(-1);
   if (daily && newest && Date.now() - fs.statSync(path.join(folder, newest)).mtimeMs < DAY) return;
 
-  const client = new pg.Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 15_000, query_timeout: 60_000 });
+  const client = new pg.Client({ connectionString: verifiedDatabaseUrl(process.env.DATABASE_URL), connectionTimeoutMillis: 15_000, query_timeout: 60_000 });
   await client.connect();
   try {
     // One snapshot, so rows that point at each other (orders and their items) always match.

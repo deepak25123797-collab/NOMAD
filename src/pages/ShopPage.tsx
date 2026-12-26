@@ -71,7 +71,7 @@ function ShopPage({ newOnly = false }: { newOnly?: boolean }) {
     <div className="shop">
       <title>{`${title} | NOMAD Nepal`}</title>
       <h1>{title}</h1>
-      <nav className="chips" aria-label="Sections">
+      <nav className="chips" aria-label="Filter by section">
         <NavLink to="/shop" end className={({ isActive }) => isActive && !query ? 'active' : ''}>All</NavLink>
         <NavLink to="/new-arrivals">New in</NavLink>
         {sections.map(({ name, slug }) => <NavLink to={`/shop/${slug}`} key={slug}>{name}</NavLink>)}
@@ -98,6 +98,7 @@ function ShopPage({ newOnly = false }: { newOnly?: boolean }) {
             ? <><p>Try a section, a colour or a shorter word.</p><Link to="/shop" className="button button-dark">See everything</Link></>
             : <><p>There is nothing in this section right now.</p><Link to="/shop" className="button button-dark">See everything else</Link></>}
       </div>}
+      <h2 className="sr-only">Items</h2>
       <div className="grid">{shown.slice(0, limit).map((product) => <ProductCard product={product} showNew={showNew} key={product.id} />)}</div>
       </Reveal>
       {shown.length > limit && <button type="button" className="button button-line show-more" onClick={() => setPaging({ key: listKey, count: limit + PAGE })}>

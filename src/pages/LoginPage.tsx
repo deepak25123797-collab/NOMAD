@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import AccountCheck from '../components/AccountCheck';
 import PasswordInput from '../components/PasswordInput';
 import { PasswordMatch, PasswordRules } from '../components/PasswordRules';
@@ -95,7 +95,8 @@ function LoginPage() {
     setProblem('');
     try {
       const result = await api<{ user: Account }>('POST', registering ? '/auth/register' : '/auth/login', registering
-        ? { name: value('name'), username: value('username'), email: value('email'), phone: value('phone'), password }
+        ? { name: value('name'), username: value('username'), email: value('email'), phone: value('phone'), password,
+          acceptedTerms: form.get('acceptedTerms') === 'on', confirmedAge: form.get('confirmedAge') === 'on' }
         : { username: value('username'), password });
       setUser(result.user);
     } catch (error) {
@@ -127,6 +128,13 @@ function LoginPage() {
             {registering && <PasswordRules id="password-rules" value={password} />}</label>
           {registering && <label className="field"><span>Password again</span><PasswordInput name="confirmPassword" autoComplete="new-password" required maxLength={72} onChange={(event) => setAgain(event.target.value)} aria-describedby="password-match" />
             <PasswordMatch id="password-match" password={password} again={again} /></label>}
+          {/* Neither box is ticked for people. The links open in a new tab, so the form keeps what was typed. */}
+          {registering && <>
+            <label className="check check-top"><input type="checkbox" name="acceptedTerms" required />
+              <span>I agree to the <Link to="/terms" target="_blank" rel="noopener">terms of service</Link> and have read the <Link to="/privacy" target="_blank" rel="noopener">privacy policy</Link>.</span></label>
+            <label className="check check-top"><input type="checkbox" name="confirmedAge" required />
+              <span>I am 18 or older, or my parent or guardian agrees to me making an account.</span></label>
+          </>}
           {problem && <p className="error" role="alert">{problem}</p>}
           <button type="submit" className="button button-dark" disabled={busy}>{busy ? 'One moment…' : registering ? 'Create account' : 'Sign in'}</button>
           {!registering && <button type="button" className="text-button" onClick={() => setForgot(true)}>Forgot your password?</button>}
@@ -134,6 +142,7 @@ function LoginPage() {
         <p>{registering ? 'Already have an account?' : 'New here?'} <button type="button" className="text-button" onClick={() => { setRegistering(!registering); setProblem(''); setPassword(''); setAgain(''); }}>{registering ? 'Sign in' : 'Create an account'}</button></p>
         </>}
         <Help />
+        <p className="muted"><Link to="/privacy">Privacy policy</Link> · <Link to="/terms">Terms of service</Link> · <Link to="/returns">Returns and refunds</Link></p>
       </main>
     </div>
   );

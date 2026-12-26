@@ -24,11 +24,13 @@
     "db:backup": "tsx scripts/backup.ts",
     "test:api": "node --test tests/api.test.mjs",
     "test:fit": "node --import tsx --test tests/fit.test.ts",
+    "test:passwords": "node --import tsx --test tests/passwords.test.ts",
     "db:backup:get": "node scripts/backup-get.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource-variable/anek-latin": "^6.0.0",
     "@neon/config": "^1.14.20",
-    "@neon/env": "^2.1.23",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
@@ -68,6 +70,10 @@
     "vite": "^8.4.0"
   },
   "overrides": {
-    "effect": "3.22.6"
+    "effect": "3.22.6",
+    "mysql2": "3.27.0"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

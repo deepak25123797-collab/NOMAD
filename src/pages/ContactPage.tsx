@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { whatsappLink } from '../sanity/settings';
+import { BusinessDetails } from './LegalPages';
 import { useCatalog } from '../store';
 
 /** Only lists the ways to get in touch that the shop has filled in. */
@@ -20,6 +21,9 @@ function ContactPage() {
         <div><dt>Your order</dt><dd><Link to="/track">Track or cancel it</Link></dd></div>
         <div><dt>Questions</dt><dd><Link to="/delivery">Delivery and payment</Link></dd></div>
       </dl>
+      <h2>About the business</h2>
+      <BusinessDetails />
+      <p className="muted"><Link to="/privacy">Privacy policy</Link> · <Link to="/terms">Terms of service</Link> · <Link to="/returns">Returns and refunds</Link></p>
     </div>
   );
 }

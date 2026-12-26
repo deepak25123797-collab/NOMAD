@@ -57,6 +57,8 @@ type AccountStore = {
   setUser: (user: Account | null) => void;
   load: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** After the account is deleted: forget it on this device too. Nothing is saved first, as there is no account to save to. */
+  forgetDeleted: () => void;
 };
 
 export const useAccount = create<AccountStore>()((set, get) => ({
@@ -85,6 +87,12 @@ export const useAccount = create<AccountStore>()((set, get) => ({
     await api<void>('POST', '/auth/logout');
     // The bag and saved items now live in the account, so the next person on this device sees none of them.
     // Body measurements for the size finder are only ever on this device; they go too.
+    listsLoadedFor = null;
+    useShopper.getState().forgetPerson();
+    useFitProfile.getState().forget();
+    set({ user: null, signedOut: true });
+  },
+  forgetDeleted: () => {
     listsLoadedFor = null;
     useShopper.getState().forgetPerson();
     useFitProfile.getState().forget();

@@ -1,9 +1,9 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { Product } from '../data';
-import { useElastic } from '../lib/motion';
+import { calm, useElastic } from '../lib/motion';
 import Photo from './Photo';
 
 type Section = { name: string; slug: string; items: Product[] };
@@ -35,6 +35,8 @@ function SectionSlider({ sections }: { sections: Section[] }) {
   const touching = useRef(false);
   const lastTouch = useRef(0);
   const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
+  // It moves by itself, so it can be stopped (WCAG 2.2.2). People who turn animation off never see it move by itself.
+  const [playing, setPlaying] = useState(() => !calm());
   // An endless row has no ends. A short one does, and gives a little at each.
   useElastic(row, 'x', !loops);
 
@@ -86,10 +88,10 @@ function SectionSlider({ sections }: { sections: Section[] }) {
     if (isSeen && !isInUse) move(1, SLOW_MS);
   });
   useEffect(() => {
-    if (!loops) return;
+    if (!loops || !playing) return;
     const timer = setInterval(moveOn, EVERY_MS);
     return () => clearInterval(timer);
-  }, [loops]);
+  }, [loops, playing]);
   useEffect(() => () => { clearTimeout(resting.current); cancelAnimationFrame(frame.current); }, []);
 
   const rest = () => {
@@ -140,6 +142,7 @@ function SectionSlider({ sections }: { sections: Section[] }) {
       <div className="heading-row">
         <h2 id="sections">Shop by section</h2>
         {loops && <div className="slider-buttons">
+          <button type="button" aria-label={playing ? 'Stop the sections moving' : 'Let the sections move'} onClick={() => setPlaying(!playing)}>{playing ? <Pause /> : <Play />}</button>
           <button type="button" aria-label="Previous section" onClick={() => move(-1)}><ChevronLeft /></button>
           <button type="button" aria-label="Next section" onClick={() => move(1)}><ChevronRight /></button>
         </div>}

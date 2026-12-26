@@ -10,6 +10,7 @@ import CheckoutPage from './pages/CheckoutPage';
 import ContactPage from './pages/ContactPage';
 import DeliveryPage from './pages/DeliveryPage';
 import HomePage from './pages/HomePage';
+import { PrivacyPage, ReturnsPage, TermsPage } from './pages/LegalPages';
 import LoginPage from './pages/LoginPage';
 import OrderPage from './pages/OrderPage';
 import ProductPage from './pages/ProductPage';
@@ -85,6 +86,10 @@ function PageBroke() {
 
 const router = createBrowserRouter([{ errorElement: <PageBroke />, children: [
   { path: '/login', element: <LoginPage /> },
+  // Open to everyone: people read these before they have an account.
+  { path: '/privacy', element: <PrivacyPage /> },
+  { path: '/terms', element: <TermsPage /> },
+  { path: '/returns', element: <ReturnsPage /> },
   // Admin lives in Sanity Studio, which has its own sign-in. Only Studio's Orders tab shows these pages.
   ...(inStudio ? [] : [{ path: '/admin/*', element: <GoToStudio /> }]),
   {
