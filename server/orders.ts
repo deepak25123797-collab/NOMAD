@@ -3,9 +3,11 @@ import type { PrismaClient } from '@prisma/client';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { adjustInventory, InventoryNotConfiguredError, OutOfStockError, sanityClient } from './inventory.js';
+import { forgetHold, giveBackStock, InventoryNotConfiguredError, OutOfStockError, sanityClient, takeStock } from './inventory.js';
 import { CircuitOpenError, circuitBreaker, log } from './observability.js';
+import { settleReturn } from './stockSweeper.js';
 import { firstIssue, phoneSchema } from './validation.js';
+import { priceOrder } from '../shared/pricing.js';
 
 const orderSchema = z.object({
   idempotencyKey: z.string().uuid(),
@@ -43,8 +45,6 @@ const orderFields = {
   shippingAddress: true, createdAt: true, items: orderItems
 } as const;
 
-type OrderRow = { items: Array<{ sanityProductId: string; colourSnapshot: string; sizeSnapshot: string; quantity: number }> };
-
 const MAX_WAITING_ORDERS = 5;
 // Orders need Sanity for prices and stock. If it stops answering, orders fail fast for a short while instead of
 // each one waiting for a timeout, and the rest of the shop carries on.
@@ -67,20 +67,11 @@ const adminListSchema = z.object({
   cursor: z.string().max(64).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(ADMIN_PAGE)
 });
-const lastTenDigits =(phone: string) => phone.replace(/\D/g, '').slice(-10);
-
-/** Puts an order's items back on the shelf. Never throws: the cancel itself has already happened. */
-async function returnStock(order: OrderRow): Promise<boolean> {
-  try {
-    const skipped = await adjustInventory(order.items.map((item) => ({
-      productId: item.sanityProductId, colour: item.colourSnapshot, size: item.sizeSnapshot, quantity: item.quantity
-    })), 1);
-    return skipped === 0;
-  } catch (error) {
-    console.error('Stock could not be returned.', error instanceof Error ? error.name : 'Unknown error type');
-    return false;
-  }
-}
+const lastTenDigits = (phone: string) => phone.replace(/\D/g, '').slice(-10);
+/** An order still being placed is not shown anywhere until its stock is taken. */
+const placed = { stockState: { not: 'TAKING' as const } };
+const isDuplicate = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+const newOrderNumber = () => `NMD-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(3).toString('hex').toUpperCase()}`;
 
 export function ordersRouter({ prisma, getSession, requireAdmin }: {
   prisma: PrismaClient;
@@ -103,7 +94,7 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
   async function findOwnOrder(request: express.Request) {
     const parsed = lookupSchema.safeParse(request.body);
     if (!parsed.success) return null;
-    const order = await prisma.order.findUnique({ where: { orderNumber: parsed.data.orderNumber }, select: orderFields });
+    const order = await prisma.order.findFirst({ where: { orderNumber: parsed.data.orderNumber, ...placed }, select: orderFields });
     if (!order) return null;
     if (order.userId && order.userId === await currentUserId(request)) return order;
     const orderPhone = (order.shippingAddress as { phone?: string } | null)?.phone ?? '';
@@ -128,7 +119,7 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
       response.status(401).json({ error: 'Sign in to see your orders.' });
       return;
     }
-    const orders = await prisma.order.findMany({ where: { userId }, select: orderFields, orderBy: { createdAt: 'desc' }, take: 100 });
+    const orders = await prisma.order.findMany({ where: { userId, ...placed }, select: orderFields, orderBy: { createdAt: 'desc' }, take: 100 });
     response.json({ orders });
   });
 
@@ -147,12 +138,15 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
       response.status(404).json({ error: notFound });
       return;
     }
-    const cancelled = await prisma.order.updateMany({ where: { id: order.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+    const cancelled = await prisma.order.updateMany({
+      where: { id: order.id, status: 'PENDING', stockState: 'TAKEN' },
+      data: { status: 'CANCELLED', stockState: 'RETURNING' }
+    });
     if (cancelled.count === 0) {
       response.status(409).json({ error: 'The shop has already handled this order, so it can no longer be cancelled here. Please contact us.' });
       return;
     }
-    await returnStock(order);
+    await settleReturn(prisma, order.id);
     response.json({ order: { ...order, status: 'CANCELLED' } });
   });
 
@@ -171,10 +165,12 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
 
     // A retried request returns the order it already created instead of making a second one.
     const answerWithExisting = async () => {
-      const existing = await prisma.order.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: orderFields });
+      const existing = await prisma.order.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: { ...orderFields, stockState: true } });
       if (!existing) return false;
+      const { stockState, ...order } = existing;
       if (existing.userId !== userId) response.status(409).json({ error: 'This order request has already been used.' });
-      else response.json({ order: existing });
+      else if (stockState === 'TAKING') response.status(409).json({ error: 'Your order is still going through. Wait a few seconds, then try again.' });
+      else response.json({ order });
       return true;
     };
     if (await answerWithExisting()) return;
@@ -235,43 +231,48 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
       });
     }
 
-    // Keep these rates in step with src/lib/pricing.ts, which shows them to shoppers.
-    const isValley = ['Kathmandu', 'Lalitpur', 'Bhaktapur'].includes(input.district);
-    const shipping = subtotal >= 5000 ? 0 : isValley ? 150 : 250;
-    const tax = Math.round(subtotal * 0.13);
+    // The same rates the checkout page shows (shared/pricing.ts).
+    const { delivery: shipping, vat: tax } = priceOrder(subtotal, input.district);
     const address = {
       province: input.province, district: input.district, municipality: input.municipality,
       ward: input.ward, street: input.street, landmark: input.landmark || null
     };
 
-    let reserved = false;
-    try {
-      await sanityCircuit.run(() => adjustInventory(input.items, -1), isOutage);
-      reserved = true;
-      const order = await prisma.order.create({
-        data: {
-          orderNumber: `NMD-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(3).toString('hex').toUpperCase()}`,
-          idempotencyKey: input.idempotencyKey,
-          userId,
-          paymentMethod: input.paymentMethod,
-          paymentStatus: input.paymentMethod === 'COD' ? 'COD_PENDING' : 'UNPAID',
-          subtotal, shipping, tax, total: subtotal + shipping + tax,
-          province: input.province,
-          district: input.district,
-          shippingAddress: { fullName: input.name, phone: input.phone, ...address },
-          items: { create: snapshotItems }
-        },
-        select: orderFields
-      });
-      response.status(201).json({ order });
-    } catch (error) {
-      if (reserved) {
-        try {
-          await adjustInventory(input.items, 1);
-        } catch (restoreError) {
-          throw new Error('Order creation failed and the reserved Sanity stock could not be restored.', { cause: restoreError });
-        }
+    // The order is saved first, hidden until its stock is taken. Taking the stock also writes the order's stock
+    // record in Sanity, in one step, so a crash at any point leaves something the sweeper can put right.
+    let orderId = '';
+    for (let attempt = 1; !orderId; attempt += 1) {
+      try {
+        ({ id: orderId } = await prisma.order.create({
+          data: {
+            orderNumber: newOrderNumber(),
+            idempotencyKey: input.idempotencyKey,
+            userId,
+            paymentMethod: input.paymentMethod,
+            paymentStatus: input.paymentMethod === 'COD' ? 'COD_PENDING' : 'UNPAID',
+            subtotal, shipping, tax, total: subtotal + shipping + tax,
+            province: input.province,
+            district: input.district,
+            shippingAddress: { fullName: input.name, phone: input.phone, ...address },
+            stockState: 'TAKING',
+            stockHeld: true,
+            items: { create: snapshotItems }
+          },
+          select: { id: true }
+        }));
+      } catch (error) {
+        if (!isDuplicate(error)) throw error;
+        // The same request sent twice gets the first answer. Otherwise the order number was already used: draw another.
+        if (await answerWithExisting()) return;
+        if (attempt === 5) throw error;
       }
+    }
+
+    try {
+      await sanityCircuit.run(() => takeStock(orderId, input.items), isOutage);
+    } catch (error) {
+      // Nothing was taken. If Sanity took it after all and the answer was lost, the sweeper puts it back.
+      await prisma.order.deleteMany({ where: { id: orderId, stockState: 'TAKING' } });
       if (error instanceof OutOfStockError) {
         response.status(409).json({ error: error.message });
         return;
@@ -280,13 +281,21 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
         response.status(503).json({ error: 'Ordering is paused for a moment. Please try again later, or message us on WhatsApp to order.' });
         return;
       }
-      if (!reserved && (error instanceof CircuitOpenError || isOutage(error))) {
+      if (error instanceof CircuitOpenError || isOutage(error)) {
         response.status(503).json({ error: PAUSED });
         return;
       }
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002' && await answerWithExisting()) return;
       throw error;
     }
+
+    const shown = await prisma.order.updateMany({ where: { id: orderId, stockState: 'TAKING' }, data: { stockState: 'TAKEN' } });
+    if (shown.count === 0) {
+      // The sweeper gave up on this order while Sanity was slow, so its stock goes back and they can order again.
+      await giveBackStock(orderId).catch(() => undefined);
+      response.status(503).json({ error: 'Your order could not be finished. Nothing was charged. Please try again.' });
+      return;
+    }
+    response.status(201).json({ order: await prisma.order.findUniqueOrThrow({ where: { id: orderId }, select: orderFields }) });
 
     // Remember the address for next time. The order is already placed, so a failure here is only logged.
     try {
@@ -309,16 +318,25 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
       return;
     }
     const { tab, find, cursor, limit } = parsed.data;
-    const text = { contains: find, mode: 'insensitive' as const };
+    // The database reads % and _ as "anything", so they are escaped to be matched as typed.
+    const literal = find.replace(/[\\%_]/g, (c) => `\\${c}`);
+    const text = { contains: literal, mode: 'insensitive' as const };
+    // Prisma can only match JSON text with case, so "ram" would miss "Ram Bahadur". Postgres matches the name
+    // and phone itself here.
+    const pattern = `%${literal}%`;
+    const byAddress = find
+      ? (await prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "Order"
+          WHERE "shippingAddress"->>'fullName' ILIKE ${pattern} OR "shippingAddress"->>'phone' ILIKE ${pattern}`).map((row) => row.id)
+      : [];
     const where = find
-      ? { OR: [
+      ? { ...placed, OR: [
         { orderNumber: text },
-        { shippingAddress: { path: ['fullName'], string_contains: find } },
-        { shippingAddress: { path: ['phone'], string_contains: find } },
+        { id: { in: byAddress } },
         { user: { email: text } },
         { items: { some: { titleSnapshot: text } } }
       ] }
-      : { status: { in: [...TAB_STATUSES[tab]] } };
+      : { ...placed, status: { in: [...TAB_STATUSES[tab]] } };
     const [rows, grouped] = await Promise.all([
       prisma.order.findMany({
         where,
@@ -327,7 +345,7 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
       }),
-      prisma.order.groupBy({ by: ['status'], _count: { _all: true } })
+      prisma.order.groupBy({ by: ['status'], where: placed, _count: { _all: true } })
     ]);
     const counts = { new: 0, confirmed: 0, delivered: 0, cancelled: 0 };
     for (const { status, _count } of grouped) {
@@ -361,8 +379,12 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
       return;
     }
     const { status } = parsed.data;
-    const updated = await prisma.order.updateMany({ where: { id, status: { in: [...allowedFrom[status]] } }, data: { status } });
-    const order = await prisma.order.findUnique({ where: { id }, select: { id: true, status: true, items: orderItems } });
+    // Every open order has its stock taken. A cancel starts the stock on its way back in the same step.
+    const updated = await prisma.order.updateMany({
+      where: { id, status: { in: [...allowedFrom[status]] }, stockState: 'TAKEN' },
+      data: status === 'CANCELLED' ? { status, stockState: 'RETURNING' } : { status }
+    });
+    const order = await prisma.order.findUnique({ where: { id }, select: { status: true, stockHeld: true } });
     if (!order) {
       response.status(404).json({ error: 'This order no longer exists.' });
       return;
@@ -372,25 +394,29 @@ export function ordersRouter({ prisma, getSession, requireAdmin }: {
       response.status(409).json({ error: `This order is ${now}. Refresh to see the latest.` });
       return;
     }
-    const stockReturned = status === 'CANCELLED' ? await returnStock(order) : true;
-    response.json({ order: { id, status }, stockReturned });
+    if (status === 'DELIVERED' && order.stockHeld) {
+      // Sold for good, so the stock record is no longer needed. If this fails, the sweeper drops it later.
+      void forgetHold(id).catch(() => undefined);
+    }
+    const stock = status === 'CANCELLED' ? await settleReturn(prisma, id) : 'returned';
+    response.json({ order: { id, status }, stockReturned: stock === 'returned', stockRetrying: stock === 'retrying' });
   });
 
+  /**
+   * Only cancelled orders can be deleted: their stock is already back on the shelf. Orders that were delivered are
+   * sales records the shop keeps for tax, and open ones are cancelled first so the customer is not left waiting.
+   */
   router.delete('/admin/orders/:id', requireAdmin, async (request, response) => {
     const id = String(request.params.id);
-    const order = await prisma.order.findUnique({ where: { id }, select: { id: true, status: true, items: orderItems } });
-    if (!order) {
-      response.status(404).json({ error: 'This order no longer exists.' });
+    const removed = await prisma.order.deleteMany({ where: { id, status: 'CANCELLED', stockState: 'RETURNED' } });
+    if (removed.count === 1) {
+      response.status(204).end();
       return;
     }
-    // Matching on the status too means a delete cannot race a cancel and return the stock twice.
-    const removed = await prisma.order.deleteMany({ where: { id, status: order.status } });
-    if (removed.count === 0) {
-      response.status(409).json({ error: 'This order just changed. Refresh and try again.' });
-      return;
-    }
-    const wasOpen = order.status !== 'DELIVERED' && order.status !== 'CANCELLED';
-    response.json({ stockReturned: wasOpen ? await returnStock(order) : true });
+    const order = await prisma.order.findUnique({ where: { id }, select: { status: true } });
+    if (!order) response.status(404).json({ error: 'This order no longer exists.' });
+    else if (order.status === 'CANCELLED') response.status(409).json({ error: 'Its stock is still going back. Try again in a minute.' });
+    else response.status(409).json({ error: 'Only cancelled orders can be deleted. Cancel this order first.' });
   });
 
   return router;

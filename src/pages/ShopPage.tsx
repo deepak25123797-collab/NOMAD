@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom';
 import Drawer from '../components/Drawer';
@@ -6,6 +6,7 @@ import ProductCard from '../components/ProductCard';
 import Reveal from '../components/Reveal';
 import { isSoldOut, ONE_SIZE, stockOf } from '../data';
 import type { Product } from '../data';
+import { useGlide } from '../lib/motion';
 import { matchesSearch } from '../lib/search';
 import { SECTIONS, sectionSlug } from '../lib/sections';
 import { useCatalog, useSections } from '../store';
@@ -20,6 +21,8 @@ function ShopPage({ newOnly = false }: { newOnly?: boolean }) {
   // Filters live in the address, so going back from a product keeps them.
   const [params, setParams] = useSearchParams();
   const [filtering, setFiltering] = useState(false);
+  const chips = useRef<HTMLElement>(null);
+  useGlide(chips, 'a.active', `${section ?? ''}|${newOnly}|${params.get('q') ?? ''}`, 'chips');
   // Long lists come 24 at a time. A different section, search or filter starts from the first 24 again.
   const listKey = `${section ?? ''}|${newOnly}|${params.toString()}`;
   const [paging, setPaging] = useState({ key: listKey, count: PAGE });
@@ -71,7 +74,7 @@ function ShopPage({ newOnly = false }: { newOnly?: boolean }) {
     <div className="shop">
       <title>{`${title} | NOMAD Nepal`}</title>
       <h1>{title}</h1>
-      <nav className="chips" aria-label="Filter by section">
+      <nav className="chips" aria-label="Filter by section" ref={chips}>
         <NavLink to="/shop" end className={({ isActive }) => isActive && !query ? 'active' : ''}>All</NavLink>
         <NavLink to="/new-arrivals">New in</NavLink>
         {sections.map(({ name, slug }) => <NavLink to={`/shop/${slug}`} key={slug}>{name}</NavLink>)}

@@ -15,7 +15,7 @@
 - [ ] Register the owner's account on the live site, then run `npm run admin:promote -- <email>` against the live database.
 - [ ] In Admin, Items: enter stock for every item and replace the sample photos.
 - [ ] In Admin, Website: add phone, WhatsApp and returns text, and upload your own eSewa and Khalti QR codes. Pay a small amount with each to check them.
-- [ ] Delete the `testcustomer` account and its orders, or change its password.
+- [x] Delete the `testcustomer` account and its orders, or change its password. (Deleted 27 December 2026.)
 - [ ] Sign in, place a test order, cancel it, and check that the stock came back.
 
 ## Your own domain (optional, later)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import BagLines from '../components/BagLines';
-import { streetLine } from '../data';
+import { landmarkLine, streetLine } from '../data';
 import type { Order } from '../data';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { FREE_DELIVERY_FROM, formatNpr, priceOrder, VALLEY_DISTRICTS } from '../lib/pricing';
@@ -161,7 +161,7 @@ function CheckoutPage() {
       <form className="checkout-form" ref={form} onSubmit={(event) => void placeOrder(event)} noValidate>
         <h2>Where should it go?</h2>
         {addressView === 'saved' && <div className="saved-address">
-          <address><strong>{details.name}</strong>, {details.phone}<br />{streetLine(details)}<br />{details.municipality === details.district ? details.district : `${details.municipality}, ${details.district}`}{details.landmark && <><br />Near {details.landmark}</>}</address>
+          <address><strong>{details.name}</strong>, {details.phone}<br />{streetLine(details)}<br />{details.municipality === details.district ? details.district : `${details.municipality}, ${details.district}`}{details.landmark && <><br />{landmarkLine(details.landmark)}</>}</address>
           <button type="button" className="text-button" onClick={() => setAddressView('form')}>Change</button>
         </div>}
         {addressView === 'form' && <div className="fields">
@@ -195,7 +195,7 @@ function CheckoutPage() {
         </fieldset>
 
         {problem && <p className="error" role="alert">{problem}</p>}
-        <button type="submit" className="button button-red button-wide" disabled={sending}>
+        <button type="submit" className={`button button-red button-wide button-progress${sending ? ' is-busy' : ''}`} disabled={sending} aria-busy={sending}>
           {sending ? 'Placing your order…' : details.district || delivery === 0 ? `Place order, ${formatNpr(total)}` : 'Place order'}
         </button>
         <p className="muted">By placing this order you agree to our <Link to="/terms" target="_blank" rel="noopener">terms of service</Link> and <Link to="/returns" target="_blank" rel="noopener">returns policy</Link>. You can cancel from your order page until we confirm it.</p>

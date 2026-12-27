@@ -1,6 +1,6 @@
 .admin-header { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 32px; padding: 12px var(--gutter); background: var(--color-ink); color: #fff; }
 .admin-header nav { display: flex; flex: 1; gap: 24px; }
-.admin-header nav a { padding: 8px 0 4px; border-bottom: 3px solid transparent; font-weight: 500; }
+.admin-header nav a { padding: 8px 0 4px; border-bottom: 3px solid rgb(255 255 255 / 0); font-weight: 500; }
 .admin-header nav a.active { border-color: #fff; }
 .admin-header nav b { display: inline-block; min-width: 22px; margin-left: 6px; padding: 4px 6px 2px; border-radius: 5px; background: var(--color-plate); font-size: 14px; line-height: 1.1; text-align: center; }
 .admin-header > div { display: flex; align-items: center; gap: 18px; }
@@ -111,5 +111,9 @@ input[type='color'] { width: 48px; height: 48px; }
 .qr-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .qr-picker label:focus-within { outline: 3px solid var(--color-ink); outline-offset: 2px; }
 
-.admin-speed { margin-top: 40px; color: var(--color-muted); font-size: 13px; }
-.admin-alert { margin: 0 0 20px; padding: 14px 16px; border: 1.5px solid #b42318; border-radius: 8px; background: #fef3f2; color: #7a271a; line-height: 1.5; }
+.admin-speed { margin-top: 40px; color: var(--color-muted); font-size: 13px; font-weight: 500; }
+.admin-alert { margin: 0 0 20px; padding: 14px 16px; border: 1.5px solid var(--color-plate); border-radius: 8px; background: var(--color-plate-wash); color: var(--color-plate-deep); line-height: 1.5; }
+/* The dark highlight glides between the status tabs (useGlide). The other tabs lose their grey fill so it can pass behind them. */
+.admin-tabs.glide::before { border-radius: var(--radius); background: var(--color-ink); }
+.admin-tabs.glide-on > * { background: none; box-shadow: inset 0 0 0 1px var(--color-line); transition: color .2s; }
+.admin-tabs.glide-on > [aria-pressed='true'] { box-shadow: none; }

@@ -48,6 +48,9 @@ export const optionLabel = (size: string, colour: string) =>
 
 /** The ward is optional, because not everyone knows theirs. */
 export const streetLine = ({ street, ward }: { street: string; ward: string }) => ward ? `${street}, ward ${ward}` : street;
+/** "Near the temple" stays as typed; "the temple" becomes "Near the temple". */
+export const landmarkLine = (landmark: string) =>
+  /^(near|opposite|behind|beside|next to|in front of|across from|close to|infront)\b/i.test(landmark.trim()) ? landmark.trim() : `Near ${landmark.trim()}`;
 
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
 

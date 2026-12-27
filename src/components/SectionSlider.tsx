@@ -17,6 +17,9 @@ const ROUNDS = 5;
 const EVERY_MS = 5000;
 const SLOW_MS = 1800;
 const ARROW_MS = 450;
+// How far the cards swing for each pixel per millisecond of pull, and at most.
+const SWING_PER_SPEED = 5;
+const MAX_SWING = 6;
 
 /** The width of one whole round of sections. */
 const roundWidth = (row: HTMLElement, count: number) =>
@@ -35,6 +38,9 @@ function SectionSlider({ sections }: { sections: Section[] }) {
   const touching = useRef(false);
   const lastTouch = useRef(0);
   const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
+  /** The speed of the pull, smoothed, for the swing of the cards. */
+  const pull = useRef({ speed: 0, x: 0, at: 0 });
+  const settling = useRef<ReturnType<typeof setTimeout>>(undefined);
   // It moves by itself, so it can be stopped (WCAG 2.2.2). People who turn animation off never see it move by itself.
   const [playing, setPlaying] = useState(() => !calm());
   // An endless row has no ends. A short one does, and gives a little at each.
@@ -92,12 +98,35 @@ function SectionSlider({ sections }: { sections: Section[] }) {
     const timer = setInterval(moveOn, EVERY_MS);
     return () => clearInterval(timer);
   }, [loops, playing]);
-  useEffect(() => () => { clearTimeout(resting.current); cancelAnimationFrame(frame.current); }, []);
+  useEffect(() => () => { clearTimeout(resting.current); clearTimeout(settling.current); cancelAnimationFrame(frame.current); }, []);
+
+  // The cards hang from their top edge: the faster the row is pulled, the further they swing behind it. When the pull
+  // stops they swing back past straight and settle.
+  const settle = () => {
+    pull.current.speed = 0;
+    row.current?.classList.add('tilt-settle');
+    row.current?.style.setProperty('--tilt', '0deg');
+  };
+  const startPull = (x: number) => { pull.current = { speed: 0, x, at: performance.now() }; };
+  const pulled = (x: number) => {
+    const now = performance.now();
+    const took = now - pull.current.at;
+    if (took <= 0 || calm() || !row.current) return;
+    const speed = pull.current.speed * 0.6 + ((x - pull.current.x) / took) * 0.4;
+    pull.current = { speed, x, at: now };
+    const swing = Math.max(-MAX_SWING, Math.min(MAX_SWING, speed * SWING_PER_SPEED));
+    row.current.classList.remove('tilt-settle');
+    row.current.style.setProperty('--tilt', `${swing.toFixed(2)}deg`);
+    clearTimeout(settling.current);
+    settling.current = setTimeout(settle, 90);
+  };
 
   const rest = () => {
     if (!touching.current && !drag.current && heading.current === null) recentre();
   };
   const onScroll = () => {
+    // A finger slides the row by scrolling it, so the swing follows the scrolling (the opposite way to the numbers).
+    if (touching.current && row.current) pulled(-row.current.scrollLeft);
     clearTimeout(resting.current);
     resting.current = setTimeout(rest, 140);
   };
@@ -108,6 +137,7 @@ function SectionSlider({ sections }: { sections: Section[] }) {
     halt();
     recentre();
     drag.current = { x: event.clientX, from: row.current!.scrollLeft, moved: false };
+    startPull(event.clientX);
   };
   const onPointerMove = (event: PointerEvent<HTMLUListElement>) => {
     if (!drag.current) return;
@@ -118,10 +148,12 @@ function SectionSlider({ sections }: { sections: Section[] }) {
     if (!drag.current.moved) row.current!.setPointerCapture(event.pointerId);
     drag.current.moved = true;
     row.current!.scrollLeft = drag.current.from - distance;
+    pulled(event.clientX);
   };
   const onPointerEnd = () => {
     if (!drag.current) return;
     const { from, moved } = drag.current;
+    settle();
     if (!moved) { drag.current = null; return; }
     const tile = loops ? roundWidth(row.current!, count) / count : 0;
     const distance = row.current!.scrollLeft - from;
@@ -149,7 +181,7 @@ function SectionSlider({ sections }: { sections: Section[] }) {
       </div>
       <ul
         className="tiles" ref={row} onScroll={onScroll}
-        onWheel={halt} onTouchStart={() => { touching.current = true; halt(); }}
+        onWheel={halt} onTouchStart={() => { touching.current = true; halt(); startPull(-row.current!.scrollLeft); }}
         onTouchEnd={() => { touching.current = false; lastTouch.current = Date.now(); onScroll(); }}
         onTouchCancel={() => { touching.current = false; lastTouch.current = Date.now(); onScroll(); }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}

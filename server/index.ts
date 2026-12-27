@@ -1,5 +1,5 @@
 import { verifiedDatabaseUrl } from './env.js';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -18,6 +18,7 @@ import { checkSanityToken, currentToken, sanityTokenState, switchToken, whenToke
 import { ensureLocalToken, isOwnComputer } from './localToken.js';
 import { log, requestLog, speedReport } from './observability.js';
 import { ordersRouter } from './orders.js';
+import { startStockSweeper } from './stockSweeper.js';
 import { checkPassword, dummyHash, guessableReason, hashPassword } from './passwords.js';
 import { shopperRouter } from './shopper.js';
 import { firstIssue, phoneSchema } from './validation.js';
@@ -76,6 +77,12 @@ const shopHeaders = helmet({
 });
 const studioHeaders = helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false });
 app.use((request, response, next) => (/^\/(studio|static)(\/|$)/.test(request.path) ? studioHeaders : shopHeaders)(request, response, next));
+// Search engines must not list the admin or the API. This hides them from search results only: what keeps them
+// safe is the sign-in check on every admin request (requireAdmin).
+app.use((request, response, next) => {
+  if (/^\/(studio|static|api)(\/|$)/.test(request.path)) response.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  next();
+});
 // Without this, every visitor behind the host's proxy shares one rate limit.
 const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
 if (proxyHops > 0) app.set('trust proxy', proxyHops);
@@ -110,10 +117,11 @@ const authLimiter = rateLimit({
   message: { error: 'Too many tries. Please wait 15 minutes.' }
 });
 // The limit above counts one connection. A password-guessing attack spread over many addresses is
-// caught here instead, by counting wrong passwords for each account.
+// caught here instead, by counting wrong passwords for each account. It is set well above the limit for one
+// connection, so a stranger typing someone's username cannot lock the real owner out after a few tries.
 const accountLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: 50,
   skipSuccessfulRequests: true,
   keyGenerator: (request) => `login:${String(request.body?.username ?? '').trim().toLowerCase().slice(0, 254)}`,
   standardHeaders: 'draft-8',
@@ -170,18 +178,13 @@ const profileUpdateSchema = accountSchema.extend({
   const reason = newPassword && guessableReason(newPassword, { name, username, email });
   if (reason) context.addIssue({ code: 'custom', path: ['newPassword'], message: reason });
 });
-const accountFields = { id: true, name: true, username: true, email: true, phone: true, role: true } as const;
+const accountFields = { id: true, name: true, username: true, email: true, phone: true, role: true, mustChangePassword: true } as const;
 const signInFields = { ...accountFields, passwordHash: true, passwordResetAskedAt: true } as const;
 
-/** Usernames ignore capitals: phones like to write "maya" as "Maya". An exact match wins, for accounts made before this rule. */
-async function findByUsername(username: string) {
-  // The database treats _ as "any letter" here, so the names are compared again.
-  const found = (await prisma.user.findMany({
-    where: { username: { equals: username, mode: 'insensitive' } },
-    select: signInFields
-  })).filter((user) => user.username.toLowerCase() === username.toLowerCase());
-  return found.find((user) => user.username === username) ?? found[0] ?? null;
-}
+/** Usernames ignore capitals: phones like to write "maya" as "Maya". The database keeps them unique that way too. */
+const usernameKey = (username: string) => username.toLowerCase();
+const findByUsername = (username: string) =>
+  prisma.user.findUnique({ where: { usernameKey: usernameKey(username) }, select: signInFields });
 
 const findByEmail = (email: string) =>
   prisma.user.findUnique({ where: { email: email.toLowerCase() }, select: signInFields });
@@ -189,11 +192,17 @@ const findByEmail = (email: string) =>
 /** People can sign in with either one. A username never has an @ in it. */
 const findByLogin = (login: string) => login.includes('@') ? findByEmail(login) : findByUsername(login);
 
-/** Says which of the two is taken, so nobody is told to sign in to an account that is not theirs. */
+/**
+ * Says which of the two cannot be used. Usernames are public, so a taken one is named. For an email the answer
+ * does not say outright that an account exists, though trying many emails would still tell (only an emailed
+ * sign-up link could hide that), which is why new accounts are limited per connection.
+ */
 async function takenBy(username: string, email: string, ownId?: string): Promise<string | null> {
   const [sameName, sameEmail] = await Promise.all([findByUsername(username), findByEmail(email)]);
-  if (sameEmail && sameEmail.id !== ownId) return ownId ? 'Another account uses that email address.' : 'There is already an account with this email. Sign in instead.';
   if (sameName && sameName.id !== ownId) return 'That username is taken. Please choose another one.';
+  if (sameEmail && sameEmail.id !== ownId) return ownId
+    ? 'That email address cannot be used. Check it, or use another one.'
+    : 'That email address cannot be used for a new account. If you already have one, sign in, or tap "Forgot password".';
   return null;
 }
 const isDuplicate = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
@@ -223,13 +232,27 @@ function readCookie(request: express.Request, name: string): string | null {
 /** Changes with the password, so a new password signs out every other device. */
 const passwordMark = (passwordHash: string) => createHmac('sha256', sessionSecret).update(passwordHash).digest('base64url');
 
+/**
+ * Each sign-in is a row in Session, named inside the cookie. Signing out deletes the row, so the cookie stops
+ * working at once, even a copy of it on another device.
+ */
 async function createSession(user: { id: string; passwordHash: string }) {
+  const id = randomBytes(24).toString('base64url');
+  await prisma.session.create({ data: { id, userId: user.id, expiresAt: new Date(Date.now() + sessionDurationSeconds * 1000) }, select: { id: true } });
   return new SignJWT({ mark: passwordMark(user.passwordHash) })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(user.id)
+    .setJti(id)
     .setIssuedAt()
     .setExpirationTime(`${sessionDurationSeconds}s`)
     .sign(sessionSecret);
+}
+
+/** The cookie's checked contents, or null if it is missing, forged or expired. */
+async function readToken(request: express.Request) {
+  const token = readCookie(request, sessionCookie);
+  if (!token) return null;
+  return jwtVerify(token, sessionSecret).then((result) => result.payload, () => null);
 }
 
 /** The signed-in account, read fresh from the database once per request however many checks ask for it. */
@@ -244,10 +267,13 @@ function getSession(request: express.Request) {
 }
 
 async function readSession(request: express.Request) {
-  const token = readCookie(request, sessionCookie);
-  if (!token) return null;
-  const payload = await jwtVerify(token, sessionSecret).then((result) => result.payload, () => null);
+  const payload = await readToken(request);
   if (!payload?.sub) return null;
+  // Cookies made before sessions were stored have no id. They keep working until they expire, within a week.
+  if (payload.jti) {
+    const session = await prisma.session.findUnique({ where: { id: payload.jti }, select: { userId: true, expiresAt: true } });
+    if (!session || session.userId !== payload.sub || session.expiresAt.getTime() <= Date.now()) return null;
+  }
   const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { ...accountFields, passwordHash: true } });
   if (!user || payload.mark !== passwordMark(user.passwordHash)) return null;
   const { passwordHash: _secret, ...account } = user;
@@ -285,14 +311,14 @@ app.post('/api/auth/register', registerLimiter, async (request, response) => {
   const passwordHash = await hashPassword(password);
   try {
     const user = await prisma.user.create({
-      data: { name, username, email, phone, passwordHash, termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION },
+      data: { name, username, usernameKey: usernameKey(username), email, phone, passwordHash, termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION },
       select: accountFields
     });
     setSessionCookie(response, await createSession({ id: user.id, passwordHash }));
     response.status(201).json({ user });
   } catch (error) {
     if (!isDuplicate(error)) throw error;
-    response.status(409).json({ error: 'That username or email address is already in use.' });
+    response.status(409).json({ error: 'That username or email address cannot be used. Please try another.' });
   }
 });
 
@@ -364,18 +390,30 @@ app.put('/api/auth/profile', authLimiter, async (request, response) => {
     response.status(409).json({ error: taken });
     return;
   }
+  if (session.mustChangePassword && (!newPassword || newPassword === currentPassword)) {
+    response.status(400).json({ error: 'Choose a new password of your own. The one the shop sent you stops working once you do.' });
+    return;
+  }
   const passwordHash = newPassword ? await hashPassword(newPassword) : current.passwordHash;
   try {
-    const user = await prisma.user.update({ where: { id: session.id }, data: { ...details, passwordHash }, select: accountFields });
+    const user = await prisma.user.update({
+      where: { id: session.id },
+      data: { ...details, usernameKey: usernameKey(details.username), passwordHash, ...(newPassword ? { mustChangePassword: false } : {}) },
+      select: accountFields
+    });
+    // A new password signs out every other device. This one gets a fresh session.
+    if (newPassword) await prisma.session.deleteMany({ where: { userId: user.id } });
     setSessionCookie(response, await createSession({ id: user.id, passwordHash }));
     response.json({ user });
   } catch (error) {
     if (!isDuplicate(error)) throw error;
-    response.status(409).json({ error: 'That username or email address is already in use.' });
+    response.status(409).json({ error: 'That username or email address cannot be used. Please try another.' });
   }
 });
 
-app.post('/api/auth/logout', (_request, response) => {
+app.post('/api/auth/logout', async (request, response) => {
+  const payload = await readToken(request);
+  if (payload?.jti) await prisma.session.deleteMany({ where: { id: payload.jti } });
   clearSessionCookie(response);
   response.status(204).end();
 });
@@ -385,7 +423,7 @@ app.use('/api/account', accountRouter({ prisma, getSession, clearSession: clearS
 app.use('/api', ordersRouter({ prisma, getSession, requireAdmin }));
 /** The numbers on the admin menu: what is waiting for the owner. */
 app.get('/api/admin/waiting', requireAdmin, async (_request, response) => {
-  const [orders, passwords] = await Promise.all([prisma.order.count({ where: { status: 'PENDING' } }), prisma.user.count({ where: stillWaiting() })]);
+  const [orders, passwords] = await Promise.all([prisma.order.count({ where: { status: 'PENDING', stockState: { not: 'TAKING' } } }), prisma.user.count({ where: stillWaiting() })]);
   response.json({ orders, passwords, sanityToken: sanityTokenState() });
 });
 /** How fast the API answers: P50, P95 and P99 of recent requests, and the slowest routes. Shown in admin. */
@@ -466,6 +504,13 @@ server.requestTimeout = 120_000;
 // this only notices one that was deleted or changed. Checked at start-up and every six hours.
 void checkSanityToken();
 setInterval(() => void checkSanityToken(), 6 * 60 * 60 * 1000).unref();
+// Puts right any order whose stock a crash or a Sanity outage left half done (server/stockSweeper.ts).
+startStockSweeper(prisma);
+// Sessions past their end date can never be used again, so they are cleared out once an hour.
+const clearOldSessions = () => prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })
+  .catch((error) => log('warn', 'Old sessions could not be cleared', { error: error instanceof Error ? error.name : 'Unknown' }));
+void clearOldSessions();
+setInterval(() => void clearOldSessions(), 60 * 60 * 1000).unref();
 
 // On the owner's computer the token renews itself, so Sanity and the shop stay connected while the shop runs:
 // checked every ten minutes and the moment Sanity refuses it. The live server never makes tokens.

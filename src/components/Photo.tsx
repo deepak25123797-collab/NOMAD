@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
 
 const WIDTHS = [240, 360, 480, 720, 960, 1400];
@@ -16,6 +17,8 @@ type PhotoProps = {
 };
 
 function Photo({ src, alt, sizes, focus, className, eager = false }: PhotoProps) {
+  // Until the file arrives the photo is see-through over the shimmering grey, then it fades in where the grey was.
+  const [arrived, setArrived] = useState('');
   if (!src) return alt
     ? <span className={`photo-missing ${className ?? ''}`} role="img" aria-label={alt} />
     : <span className={`photo-missing ${className ?? ''}`} aria-hidden="true" />;
@@ -26,7 +29,11 @@ function Photo({ src, alt, sizes, focus, className, eager = false }: PhotoProps)
       srcSet={WIDTHS.map((width) => `${resized(src, width)} ${width}w`).join(', ')}
       sizes={sizes}
       alt={alt}
-      className={className}
+      className={`photo${arrived === src ? '' : ' photo-wait'}${className ? ` ${className}` : ''}`}
+      onLoad={() => setArrived(src)}
+      onError={() => setArrived(src)}
+      // A photo already in the browser's cache can finish before React listens for it.
+      ref={(image) => { if (image?.complete && arrived !== src) setArrived(src); }}
       style={style}
       loading={eager ? 'eager' : 'lazy'}
       fetchPriority={eager ? 'high' : undefined}

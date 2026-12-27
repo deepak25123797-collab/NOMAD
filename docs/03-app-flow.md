@@ -1,6 +1,6 @@
 # 3. App flow
 
-[All documentation](README.md) · Previous: [2. Technical requirements](02-technical-requirements.md) · Next: [4. Design brief](04-design-brief.md)
+[All documentation](README.md) · Previous: [2. Technical requirements](02-technical-requirements.md) · Next: [4. Design brief](04-design-brief.md) · Drawing: [03-app-flow.drawio](03-app-flow.drawio)
 
 Which page comes next when someone clicks. This is the map of screens; what happens on the server behind each
 step is in the detailed flows ([create an account](flow-01-create-account.md), [place an order](flow-04-place-an-order.md) and the others).
@@ -71,7 +71,7 @@ flowchart LR
   desk --> products[Products and stock]
   desk --> content[Website content and business details]
   desk --> orders[Orders and customers tab<br/>the shop's /admin pages inside Studio]
-  orders -- "Confirm, Delivered, Cancel, Mark paid, Delete" --> orders
+  orders -- "Confirm, Delivered, Cancel, Mark paid,<br/>Delete (cancelled only)" --> orders
   orders -- "Make new password" --> whatsapp[Send on WhatsApp]
 ```
 
@@ -83,6 +83,7 @@ Opening `/admin` in the shop sends the owner to Studio. A customer account that 
 | Situation | What the person sees |
 | --- | --- |
 | Not signed in, or the session ran out | The sign-in page; after signing in they come back to the same page |
+| Signed in with a password the owner sent | The account page, asking for a new password of their own before anything else |
 | Products did not load | "The products did not load. Check your internet and try again." with **Try again** |
 | The server does not answer | A clear message with what to do, never a blank page |
 | Something sold out meanwhile | At checkout: which item, and that it can be removed |

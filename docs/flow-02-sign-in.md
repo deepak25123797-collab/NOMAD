@@ -11,8 +11,8 @@ sequenceDiagram
 
   S->>B: Username or email + password, presses Sign in
   B->>API: POST /api/auth/login
-  API->>API: Rate limits: 10 tries per 15 min per connection,<br/>and 10 per 15 min per account
-  API->>DB: Find the user by username or email
+  API->>API: Rate limits: 10 tries per 15 min per connection,<br/>and 50 per 15 min per account (so nobody can lock the owner out)
+  API->>DB: Find the user by username (in small letters) or email
   API->>API: Verify the password against the Argon2id hash<br/>(a made-up hash when the user does not exist,<br/>so both cases take the same time)
   alt Wrong
     API-->>B: 401 "Wrong username or password"
@@ -20,17 +20,29 @@ sequenceDiagram
     opt Old bcrypt hash, or "forgot password" was pending
       API->>DB: Store a new Argon2id hash, clear the request
     end
-    API->>API: Make a signed session token (JWT, HS256)<br/>holding the user id and a mark of the password hash
+    API->>DB: INSERT Session (random id, ends in 7 days)
+    API->>API: Make a signed session token (JWT, HS256)<br/>holding the user id, the session id and a mark of the password hash
     API-->>B: 200 user + Set-Cookie (HttpOnly, SameSite=Lax, Secure)
+    opt The owner made this password (mustChangePassword)
+      B-->>S: The account page, to choose a new password first
+    end
   end
 
   Note over B,DB: On every later request
   B->>API: Any /api call with the cookie
   API->>API: Check the token's signature and expiry
+  API->>DB: Does the Session row still exist?<br/>(signing out deletes it, so a copied cookie stops working)
   API->>DB: Read the user once for this request
   API->>API: Does the password mark still match?<br/>(changing the password signs out every other device)
   API-->>B: Answer, or 401 "Sign in to continue"
+
+  Note over B,DB: Signing out
+  B->>API: POST /api/auth/logout
+  API->>DB: DELETE that Session row
+  API-->>B: 204 + cookie cleared
 ```
+
+Cookies made before 27 December 2026 have no session id. They keep working until they run out, within 7 days.
 
 **Where it can break:**
 - **100 sign-ins in one second.** The rate limits stop one person guessing passwords, but 100 different real

@@ -8,15 +8,22 @@ database (Postgres on Neon) and Sanity (products, stock, photos, settings). Unde
 break"** says what happens when something goes wrong. It should be the first thing to check in a meeting.
 
 ## For the head
-- [website-overview-for-the-head.pdf](website-overview-for-the-head.pdf): the whole website in plain words, 4 pages
+- [website-overview-for-the-head.pdf](website-overview-for-the-head.pdf): all the documentation in one PDF, 56 pages: a one-page summary for the head, then the six documents, the system, the nine flows and the reviews, each with its drawing
 
 ## Drawings (draw.io)
 Every diagram here also comes as a draw.io file with the same name as its page, so it can be moved around, changed and
-exported as a picture or PDF. [all-diagrams.drawio](all-diagrams.drawio) holds all 12 as pages in one file.
+exported as a picture or PDF. Each of the six documents below has its own drawing too (`01-product-requirements.drawio`
+to `06-implementation-plan.drawio`): the feature map, the tech stack, the page map, the colours and type, where
+customer data lives, and the plan. [all-diagrams.drawio](all-diagrams.drawio) holds all 18 as pages in one file:
+the six documents first, then the architecture, the database, flows 1 to 9 and deploy-and-backup.
 
 To open one: go to [app.diagrams.net](https://app.diagrams.net), choose **Open Existing Diagram** and pick the
 file, or install the "Draw.io Integration" extension in VS Code and open the file there. The draw.io files
-are a copy of the diagrams on these pages: after changing a flow, change both.
+say the same as the diagrams on these pages, in plainer words: after changing a flow, change both.
+
+Every drawing uses the same colours: green for a person, blue for a shop screen, purple for the shop server,
+yellow for where data is kept, grey for an outside service, red for what can go wrong, and dark green for the
+end of a flow. In the flows, each column is who does the step and the numbers give the order.
 
 ## Start here: the six documents
 1. [Product requirements](01-product-requirements.md): what the shop does, feature by feature

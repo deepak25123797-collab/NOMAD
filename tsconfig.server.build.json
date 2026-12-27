@@ -2,7 +2,7 @@
   "extends": "./tsconfig.server.json",
   "compilerOptions": {
     "noEmit": false,
-    "rootDir": "./server",
-    "outDir": "./build/server"
+    "rootDir": ".",
+    "outDir": "./build"
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
 /** People who turn animations off in their system settings get the end state at once. */
@@ -108,4 +108,95 @@ export function useElastic(ref: RefObject<HTMLElement | null>, axis: 'x' | 'y', 
       box.style.removeProperty('--pull-y');
     };
   }, [ref, axis, enabled]);
+}
+
+// Where the last mouse press or tap landed, so a menu or question can grow out of that exact spot.
+let press: { x: number; y: number; at: number } | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', (event) => { press = { x: event.clientX, y: event.clientY, at: performance.now() }; }, { capture: true, passive: true });
+}
+
+/** The point of the press that opened something, if it was just now. A key press leaves it null, so it grows from the middle. */
+export const pressPoint = () => (press && performance.now() - press.at < 800 ? { x: press.x, y: press.y } : null);
+
+/**
+ * Lets `element` grow out of the last press, by pointing its transform origin there. The CSS animation does the
+ * growing. Use it right after the element appears.
+ */
+export function growFromPress(element: HTMLElement | null) {
+  const point = pressPoint();
+  if (!element || !point) return;
+  // The layout position, not getBoundingClientRect: the growing animation has already made the box small.
+  element.style.transformOrigin = `${(point.x - element.offsetLeft).toFixed(0)}px ${(point.y - element.offsetTop).toFixed(0)}px`;
+}
+
+// Where each named highlight last stood, so it can glide on from there even when its page was rebuilt.
+const lastStand = new Map<string, { left: number; right: number }>();
+
+/**
+ * One highlight that glides to whichever item in `ref` matches `selector`. Its front edge sets off first and the back
+ * edge catches up, so it stretches as it goes and settles to the item's size. The CSS for `.glide` draws it.
+ * `name` remembers where it stood across page changes. With `squash`, it also flattens a little on the way, like a soft knob.
+ */
+export function useGlide(ref: RefObject<HTMLElement | null>, selector: string, watch: unknown, name: string, squash = false) {
+  const placeRef = useRef<(animate: boolean) => void>(() => undefined);
+
+  // Set up before the effect below, which uses it in the same commit.
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    box.classList.add('glide');
+    if (squash) box.classList.add('glide-squash');
+    let moving: ReturnType<typeof setTimeout> | undefined;
+    const set = (left: number, right: number, top: number, height: number) => {
+      box.style.setProperty('--glide-l', `${left}px`);
+      box.style.setProperty('--glide-r', `${right}px`);
+      box.style.setProperty('--glide-t', `${top}px`);
+      box.style.setProperty('--glide-h', `${height}px`);
+    };
+    const jump = () => {
+      box.classList.add('glide-still');
+      void box.offsetWidth;
+      box.classList.remove('glide-still');
+    };
+    placeRef.current = (animate) => {
+      const item = box.querySelector<HTMLElement>(selector);
+      if (!item || !item.offsetWidth) { box.classList.remove('glide-on'); return; }
+      const left = item.offsetLeft;
+      const right = box.clientWidth - left - item.offsetWidth;
+      const before = lastStand.get(name);
+      if (before && before.left === left && before.right === right && box.classList.contains('glide-on')) return;
+      const glides = animate && before !== undefined && !calm();
+      if (glides && !box.classList.contains('glide-on')) {
+        // A rebuilt page starts the highlight where the old one stood.
+        set(before.left, before.right, item.offsetTop, item.offsetHeight);
+        box.classList.add('glide-on');
+        jump();
+      }
+      // Going right, the right edge leads; going left, the left edge does.
+      const toRight = before !== undefined && left > before.left;
+      box.style.setProperty('--glide-dl', toRight ? '.07s' : '0s');
+      box.style.setProperty('--glide-dr', toRight ? '0s' : '.07s');
+      set(left, right, item.offsetTop, item.offsetHeight);
+      if (!glides) jump();
+      else {
+        box.classList.remove('glide-moving');
+        void box.offsetWidth;
+        box.classList.add('glide-moving');
+        clearTimeout(moving);
+        moving = setTimeout(() => box.classList.remove('glide-moving'), 420);
+      }
+      box.classList.add('glide-on');
+      lastStand.set(name, { left, right });
+    };
+    // Resizing, or fonts arriving late, move the tabs: the highlight follows at once instead of gliding.
+    const sizes = new ResizeObserver(() => placeRef.current(false));
+    sizes.observe(box);
+    for (const child of box.children) sizes.observe(child);
+    void document.fonts?.ready.then(() => placeRef.current(false));
+    return () => { sizes.disconnect(); clearTimeout(moving); };
+  }, [ref, selector, name, squash]);
+
+  // A new current item: glide to it. Before the first paint, so the new tab never shows its colours without the highlight.
+  useLayoutEffect(() => { placeRef.current(true); }, [watch]);
 }

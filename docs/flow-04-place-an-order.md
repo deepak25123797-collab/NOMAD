@@ -3,7 +3,9 @@
 [All documentation](README.md) · Drawing to edit in draw.io: [04-place-an-order.drawio](flow-04-place-an-order.drawio)
 
 The most important flow. Prices come from Sanity, stock is taken off in Sanity, and the order is saved in
-Postgres. If any step fails, the steps before it are undone.
+Postgres. The order is saved first but hidden; taking the stock also writes a small private stock record for the
+order in Sanity in the same step. So whatever fails, and wherever the server stops, something is left that shows
+what happened, and a check that runs every minute puts it right.
 
 ```mermaid
 sequenceDiagram
@@ -29,21 +31,25 @@ sequenceDiagram
     API-->>C: 503 "Ordering is paused for a moment"
   end
   API->>API: Every item still for sale in that size and colour?<br/>Subtotal from Sanity prices, shipping<br/>(free from Rs 5,000, Rs 150 valley, Rs 250 elsewhere), 13% VAT
-  API->>San: Take the stock off (transaction, only if the product<br/>has not changed since it was read, retried if it has)
-  alt Not enough left
-    San-->>API: OutOfStock
-    API-->>C: 409 "Only 2 left of ..."
-  end
-  API->>DB: INSERT Order + OrderItems (with snapshots)
-  alt Database fails
-    API->>San: Put the stock back
-    API-->>C: Error, nothing was ordered
-  else Saved
+  API->>DB: INSERT Order (stockState TAKING, hidden everywhere) + OrderItems<br/>(a new order number if that one was already used)
+  API->>San: One transaction: take the stock off and write stockHold.&lt;order id&gt;<br/>(only if the product has not changed since it was read, retried if it has)
+  alt Not enough left, or Sanity fails
+    San-->>API: OutOfStock / error
+    API->>DB: DELETE the hidden order
+    API-->>C: 409 "Only 2 left of ..." or 503 "paused for a moment"
+  else Taken
+    API->>DB: stockState TAKEN (the order now shows)
     API-->>C: 201 the order (NMD-...)
     API->>DB: Remember the address for next time (a failure is only logged)
     C-->>S: Order page: number, total, how to pay
   end
 ```
+
+The minute-by-minute check (`server/stockSweeper.ts`):
+- an order still TAKING after 10 minutes is kept (TAKEN) if its stock record exists, and deleted if not;
+- a stock record older than 10 minutes with no order puts its stock back;
+- a cancelled order whose stock has not gone back yet (Sanity was down) is tried again;
+- a delivered order's stock record is dropped (the stock stays sold).
 
 **Where it can break:**
 - **Two shoppers buy the last one at the same moment.** Both read stock 1. The first write wins. The second is
@@ -53,5 +59,6 @@ sequenceDiagram
   publishing the draft later does not undo the sale.
 - **The Sanity token is deleted or wrong.** Orders get "paused for a moment". On the owner's computer a new
   token is made automatically (`scripts/sanity-token.ts`). On Render it must be replaced by hand.
-- **The server crashes between taking the stock and saving the order.** The stock stays taken with no order
-  for it. This is rare, and the owner would have to correct the number in the Studio.
+- **The server crashes, or Sanity's answer is lost, half-way.** The order row and the stock record show what
+  happened, and the check above puts it right within about 11 minutes. Stock can never be returned twice: the
+  return deletes the stock record in the same transaction, and only once.

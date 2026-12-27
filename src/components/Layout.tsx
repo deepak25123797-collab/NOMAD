@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Heart, LogOut, Menu, Search, ShoppingBag, User } from 'lucide-react';
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router-dom';
 import StudioLink from './StudioLink';
 import { FREE_DELIVERY_FROM, formatNpr } from '../lib/pricing';
+import { useGlide } from '../lib/motion';
 import { matchesSearch } from '../lib/search';
 import { useAccount, useBag, useCatalog, useSections, useShopper, useUi } from '../store';
 import BagLines from './BagLines';
@@ -19,6 +20,10 @@ function Header() {
   const open = useUi((state) => state.open);
   const clearJustAdded = useShopper((state) => state.clearJustAdded);
   const { count } = useBag();
+  // The line under the current section glides to the next one.
+  const sectionsNav = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  useGlide(sectionsNav, 'a.active', pathname, 'sections');
 
   return (
     <>
@@ -33,13 +38,13 @@ function Header() {
       <header className="header">
         <button type="button" className="icon-button header-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => open('menu')}><Menu /></button>
         <Link to="/" className="header-logo"><Logo /><span className="sr-only">, home</span></Link>
-        <nav className="sections" aria-label="Sections">
+        <nav className="sections" aria-label="Sections" ref={sectionsNav}>
           <NavLink to="/new-arrivals">New in</NavLink>
           {sections.map(({ name, slug }) => <NavLink to={`/shop/${slug}`} key={slug}>{name}</NavLink>)}
           <NavLink to="/shop" end>View all</NavLink>
         </nav>
         <div className="header-icons">
-          <button type="button" className="icon-button" aria-label="Search" aria-haspopup="dialog" onClick={() => open('search')}><Search /></button>
+          <HeaderSearch />
           <Link to="/account" className="icon-button wide-only" aria-label="Your account"><User /></Link>
           <Link to="/saved" className="icon-button wide-only" aria-label={`Saved items, ${saved}`}><Heart />{saved > 0 && <b>{saved}</b>}</Link>
           <button type="button" className="icon-button" aria-label={`Bag, ${count} ${count === 1 ? 'item' : 'items'}`} aria-haspopup="dialog" onClick={() => { clearJustAdded(); open('bag'); }}><ShoppingBag />{count > 0 && <b>{count}</b>}</button>
@@ -47,6 +52,78 @@ function Header() {
         </div>
       </header>
     </>
+  );
+}
+
+/**
+ * On wide screens the search icon opens into a search field right in the header, and the sections beside it move
+ * over to make room. Matches show underneath as you type. Phones have no room, so they get the search panel.
+ */
+function HeaderSearch() {
+  const openPanel = useUi((state) => state.open);
+  const products = useCatalog((state) => state.products);
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const [opened, setOpened] = useState(false);
+  const [text, setText] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const icon = useRef<HTMLButtonElement>(null);
+  const query = text.trim();
+  const found = query ? products.filter((product) => matchesSearch(product, query)) : [];
+  const close = () => { setOpened(false); setText(''); };
+  // Going to another page puts it away.
+  const [page, setPage] = useState(pathname + search);
+  if (page !== pathname + search) {
+    setPage(pathname + search);
+    setOpened(false);
+    setText('');
+  }
+  useEffect(() => {
+    if (!opened) return;
+    const onPress = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) close(); };
+    document.addEventListener('pointerdown', onPress);
+    return () => document.removeEventListener('pointerdown', onPress);
+  }, [opened]);
+
+  return (
+    <div className={`header-search${opened ? ' is-open' : ''}`} ref={box}>
+      <form role="search" onSubmit={(event) => {
+        event.preventDefault();
+        if (query) navigate(`/shop?q=${encodeURIComponent(query)}`);
+      }}>
+        <button
+          type="submit" className="icon-button" ref={icon} aria-label={opened ? 'Search' : 'Open search'} aria-expanded={opened}
+          onClick={(event) => {
+            if (opened && query) return;
+            event.preventDefault();
+            if (matchMedia('(max-width: 700px)').matches) { openPanel('search'); return; }
+            if (opened) { close(); return; }
+            setOpened(true);
+            requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
+          }}
+        ><Search /></button>
+        <input
+          ref={field} type="search" value={text} onChange={(event) => setText(event.target.value)} placeholder="Jacket, black, tote…"
+          aria-label="Search the shop" tabIndex={opened ? 0 : -1}
+          onKeyDown={(event) => { if (event.key === 'Escape') { close(); icon.current?.focus(); } }}
+        />
+      </form>
+      <p className="sr-only" role="status">{opened && query ? `${found.length} ${found.length === 1 ? 'item' : 'items'} found` : ''}</p>
+      {opened && query && <div className="header-search-results">
+        {found.length > 0
+          ? <>
+            {found.slice(0, 5).map((product) => (
+              <Link to={`/product/${product.slug}`} key={product.id}>
+                <Photo src={product.image} focus={product.focus} alt="" sizes="40px" />
+                <strong>{product.name}</strong><span>{formatNpr(product.price)}</span>
+              </Link>
+            ))}
+            {found.length > 5 && <Link to={`/shop?q=${encodeURIComponent(query)}`} className="text-button">See all {found.length}</Link>}
+          </>
+          : <p>Nothing matches “{query}”.</p>}
+      </div>}
+    </div>
   );
 }
 
@@ -98,7 +175,7 @@ function SearchDrawer({ onClose }: { onClose: () => void }) {
         <input type="search" value={text} onChange={(event) => setText(event.target.value)} placeholder="Jacket, black, tote…" aria-label="Search the shop" />
         <button type="submit" className="button button-dark">Search</button>
       </form>
-      <p className="sr-only" role="status">{query && `${found.length} items found`}</p>
+      <p className="sr-only" role="status">{query && `${found.length} ${found.length === 1 ? 'item' : 'items'} found`}</p>
       {query
         ? found.length > 0
           ? <ul className="search-results">{found.slice(0, 6).map((product) => (

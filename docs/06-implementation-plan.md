@@ -1,6 +1,6 @@
 # 6. Implementation plan
 
-[All documentation](README.md) · Previous: [5. Backend schema](05-backend-schema.md)
+[All documentation](README.md) · Previous: [5. Backend schema](05-backend-schema.md) · Drawing: [06-implementation-plan.drawio](06-implementation-plan.drawio)
 
 What is done, what is waiting, and the order to do the rest. Steps marked **owner** need the shop owner, because
 they publish something, change the live database, or are business decisions. Size: S = under an hour, M = a day,
@@ -47,7 +47,7 @@ From the [security audit](review-security-audit.md):
 | # | Step | Who | Size |
 | --- | --- | --- | --- |
 | 3.1 | A database role for the server that can only read and write the shop's tables; migrations keep the owner role | owner approves (live database) | M |
-| 3.2 | Cancel sessions on sign-out: a session version on each account, checked on every request | developer, migration | M |
+| 3.2 | ~~Cancel sessions on sign-out~~ Done 27 Dec: a `Session` table, checked on every request | developer, migration | M |
 | 3.3 | Point `npm run test:api` at a Neon branch, so tests never touch live data | developer | S |
 | 3.4 | Prisma 8 and Helmet 9, together, with a full test run | developer | M |
 | 3.5 | Accept Neon's, Render's and Sanity's data-processing terms in their dashboards, and keep a copy | owner | S |
@@ -60,7 +60,7 @@ From [Gaps found](review-gaps-found.md):
 | --- | --- | --- |
 | 4.1 | "Shipped" button for the owner | S |
 | 4.2 | eSewa and Khalti merchant APIs, so payments mark themselves paid | L |
-| 4.3 | A nightly check that Sanity stock matches the orders | M |
+| 4.3 | ~~A nightly check that Sanity stock matches the orders~~ Done 27 Dec, better: a stock record per order and a check every minute | M |
 | 4.4 | A load test on Render before a big sale | M |
 
 ## Step 5. Proposed: mobile navigation

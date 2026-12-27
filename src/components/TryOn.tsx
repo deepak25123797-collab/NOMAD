@@ -12,6 +12,7 @@ import {
 import type { Unit } from '../lib/fitProfile';
 import { cutOutGarment } from '../lib/garmentPhoto';
 import type { GarmentCutout } from '../lib/garmentPhoto';
+import { useGlide } from '../lib/motion';
 import './TryOn.css';
 
 const SHAPES: Array<[BodyShape, string, string]> = [
@@ -47,6 +48,9 @@ function TryOn({ product, kind, colour: colourName, onColour, size: pageSize, on
   }, []);
   const profile = useFitProfile();
   const { height, weight, shape, preference, unit, typed, update } = profile;
+  // The cm / inches switch has a soft knob that squashes as it slides across.
+  const unitToggle = useRef<HTMLDivElement>(null);
+  useGlide(unitToggle, "[aria-pressed='true']", unit, 'fit-unit', true);
   /** Boxes the shopper has left: a problem is pointed out only then, not halfway through typing. */
   const [left, setLeft] = useState<Partial<Record<Measured, boolean>>>({});
   const [chosen, setChosen] = useState(hasChart(pageSize) ? pageSize : '');
@@ -172,7 +176,7 @@ function TryOn({ product, kind, colour: colourName, onColour, size: pageSize, on
             <details className="fit-measure" open={MEASURED.some(([name]) => typed[name]) || undefined}>
               <summary>I know my measurements</summary>
               <p className="fit-hint">Measure around the fullest part of the chest and hips, around the natural waist, and across the back from shoulder to shoulder. Leave a box empty to use our estimate.</p>
-              <div className="fit-unit" role="group" aria-label="Unit">
+              <div className="fit-unit" role="group" aria-label="Unit" ref={unitToggle}>
                 {(['cm', 'in'] as const).map((value) => (
                   <button type="button" key={value} aria-pressed={unit === value} onClick={() => changeUnit(value)}>{UNIT_NAME[value]}</button>
                 ))}

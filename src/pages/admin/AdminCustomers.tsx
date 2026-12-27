@@ -23,7 +23,7 @@ function NewPassword({ customer, password, onClose }: { customer: Customer; pass
     `Hello ${customer.name}, here is your new NOMAD password.`,
     `Username: ${customer.username}`,
     `Password: ${password}`,
-    'After you sign in, open your account page and choose your own password.'
+    'When you sign in, the shop asks you to choose your own password.'
   ].join('\n');
 
   return (
@@ -47,18 +47,30 @@ function AdminCustomers({ onHandled }: { onHandled: () => void }) {
   const [problem, setProblem] = useState('');
   const [asking, setAsking] = useState<Customer | null>(null);
   const [made, setMade] = useState<{ customer: Customer; password: string } | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const latest = useRef('');
 
-  const load = useCallback(async (query: string) => {
+  const load = useCallback(async (query: string, cursor?: string) => {
     latest.current = query;
     try {
-      const result = await api<{ customers: Customer[] }>('GET', `/admin/customers?q=${encodeURIComponent(query)}`);
+      const options = new URLSearchParams({ q: query, ...(cursor ? { cursor } : {}) });
+      const result = await api<{ customers: Customer[]; nextCursor: string | null }>('GET', `/admin/customers?${options}`);
       // A slow answer for an earlier search must not replace this one.
-      if (latest.current === query) { setCustomers(result.customers); setProblem(''); }
+      if (latest.current !== query) return;
+      setCustomers((current) => cursor ? [...(current ?? []), ...result.customers] : result.customers);
+      setNextCursor(result.nextCursor);
+      setProblem('');
     } catch (error) {
       if (latest.current === query) setProblem(errorMessage(error));
     }
   }, []);
+  const loadMore = async () => {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    await load(query, nextCursor);
+    setLoadingMore(false);
+  };
 
   const query = search.trim();
   useEffect(() => {
@@ -101,11 +113,11 @@ function AdminCustomers({ onHandled }: { onHandled: () => void }) {
           </li>
         ))}
       </ul>
-      {!query && (customers?.length ?? 0) >= 100 && <p className="muted">These are the newest customers. Search to find anyone else.</p>}
+      {nextCursor && <button type="button" className="button button-line show-more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Loading…' : 'Show more customers'}</button>}
 
       {asking && <ConfirmDialog
         title={`Make a new password for ${asking.name}?`}
-        body="Their old password stops working straight away. You get a new one to send them."
+        body="Their old password stops working straight away and they are signed out everywhere. You get a new one to send them, and they choose their own when they sign in."
         action="Make new password" keep="Go back"
         onConfirm={() => makePassword(asking)}
         onClose={() => setAsking(null)}

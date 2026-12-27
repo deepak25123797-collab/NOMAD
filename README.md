@@ -22,16 +22,17 @@ Customers cannot open either one. Studio's address sends anyone who is not signe
 
 ### Using Admin in the shop
 
-- **Orders**: new orders arrive under New, and a red number shows on the menu whichever page you are on. Confirm, then mark delivered. Delivered and cancelled orders have their own tabs. You can also cancel or delete an order.
+- **Orders**: new orders arrive under New, and a red number shows on the menu whichever page you are on. Confirm, then mark delivered. Delivered and cancelled orders have their own tabs. You can also cancel an order, and delete one once it is cancelled.
 - **Items**: everything sorted by section, with a search box. Type how many you have of each size, add or edit an item, hide it, or delete it. The pencil renames a section and moves its items along; the bin removes an empty one. Press an item's name in an order to open the item, and **See its orders** on an item to go the other way.
-- **Customers**: everyone with an account. When someone presses "Forgot your password?" on the sign-in page, a number appears beside Customers. Press **New password** next to their name, then **Send on WhatsApp**. Only send it to the number on the account, even if someone asks from another number. You see the password once, and the old one stops working.
+- **Customers**: everyone with an account. When someone presses "Forgot your password?" on the sign-in page, a number appears beside Customers. Press **New password** next to their name, then **Send on WhatsApp**. Only send it to the number on the account, even if someone asks from another number. You see the password once, the old one stops working, the customer is signed out everywhere, and they choose their own password when they next sign in.
 - **Website**: front page, story, contact details, social links, returns text.
 
 Good to know:
 
 - **No stock number means sold out.** A new item cannot be bought until you enter how many you have.
 - To start a new section, type its name at the top of **Items** and press **Add section**. It shows in the shop once it has an item. A section with items cannot be removed until they are moved or deleted.
-- Cancelling an order puts its stock back. So does deleting an order that was not yet delivered or cancelled.
+- Cancelling an order puts its stock back. Only cancelled orders can be deleted; delivered ones stay as sales records.
+- If Sanity is not answering when you cancel, the stock goes back on its own within a few minutes.
 - For eSewa and Khalti, add **your own QR code**: open it in the wallet app, take a screenshot, and upload it under Admin, Website, Online payment. The shop reads the code and shows customers the same one. Until then customers only see your number. The wallets refuse QR codes that other websites make.
 - Customers pay you directly and write the order number in the remarks. **The shop cannot see your wallet**, so check that the money arrived, then press **Mark as paid** on the order.
 
@@ -107,20 +108,20 @@ npm run admin:promote -- your@email.com
 | Section order and the starting sections | `SECTIONS` in `src/lib/sections.ts` and `productGroups` in `server/catalog.ts`. Day to day, sections are added in Admin or Studio (Sanity document `shopCategories`) |
 | Sizes offered in Studio | `productSizes` in `studio/schemas/options.ts` |
 | Minimum number of sizes | `MIN_SIZES` in `studio/schemas/options.ts` and `server/catalog.ts` |
-| Delivery prices and VAT | `src/lib/pricing.ts` (what shoppers see) **and** the matching lines in `server/orders.ts` (what is charged). Keep both the same |
+| Delivery prices and VAT | `shared/pricing.ts`. The checkout page and the server both read it, so what shoppers see is what they are charged |
 | Colours and fonts | `@theme` in `src/index.css` |
 | Page layout | `src/App.css`, `src/pages/admin/admin.css` |
 | Pages and addresses | `src/App.tsx`, `src/pages/` |
-| Order rules | `server/orders.ts`; stock in `server/inventory.ts` |
+| Order rules | `server/orders.ts`; stock in `server/inventory.ts`; the minute-by-minute stock check in `server/stockSweeper.ts` |
 
 **Add a website text:** add the field to `src/sanity/settings.ts` (type and query), the settings list in `server/catalog.ts`, the form in `src/pages/admin/AdminWebsite.tsx`, and `studio/schemas/siteSettings.ts`. Then use `settings.yourField` in a page.
 
 ## Accounts and security
 
 - Passwords are hashed with Argon2id (`server/passwords.ts`). Older bcrypt hashes are replaced the next time that person signs in. Only the hash is stored. Signing in hashes what was typed and compares it, so the password can never be read back.
-- People sign in with their username or email. Capitals do not matter.
+- People sign in with their username or email. Capitals do not matter, and the database keeps usernames unique whatever the capitals.
 - A forgotten customer password is replaced from Admin, Customers (`server/customers.ts`). Admin accounts cannot be reset from the website: make a new account in the shop and run `npm run admin:promote` with its email.
-- The session is a seven-day HTTP-only cookie, Secure in production. Changing the password signs out every other device. Admin rights are checked in the database on every admin request.
+- The session is a seven-day HTTP-only cookie, Secure in production, and each one is also a row in the `Session` table. Signing out deletes the row, so a copied cookie stops working at once. Changing the password signs out every other device. Admin rights are checked in the database on every admin request.
 - The server works out prices, totals and stock itself and ignores any sent by the browser.
 - Sign-in, ordering and order lookup are rate limited.
 

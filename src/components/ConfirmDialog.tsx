@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { errorMessage } from '../lib/api';
+import { growFromPress } from '../lib/motion';
 
 type ConfirmDialogProps = {
   title: string;
@@ -83,7 +84,8 @@ function ConfirmDialog({ title, body, action, keep = 'Go back', hold = true, onC
   const [error, setError] = useState('');
   const [tooShort, setTooShort] = useState(false);
 
-  useEffect(() => { dialog.current?.showModal(); }, []);
+  // It grows out of the button that asked the question.
+  useEffect(() => { dialog.current?.showModal(); growFromPress(dialog.current); }, []);
 
   const confirm = async () => {
     setBusy(true);

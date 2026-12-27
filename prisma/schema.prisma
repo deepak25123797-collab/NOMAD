@@ -26,6 +26,18 @@ enum PaymentMethod {
   WHATSAPP
 }
 
+/// Where the order's items stand in Sanity's stock count.
+enum StockState {
+  /// Being placed: the row exists, the stock is being taken. Hidden everywhere until it is TAKEN.
+  TAKING
+  /// Taken off the shelf for this order.
+  TAKEN
+  /// Cancelled, and the stock is on its way back. Retried every minute until it is RETURNED.
+  RETURNING
+  /// Back on the shelf.
+  RETURNED
+}
+
 enum PaymentStatus {
   UNPAID
   COD_PENDING
@@ -37,12 +49,16 @@ model User {
   id                   String    @id @default(cuid())
   name                 String
   username             String    @unique
+  /// The username in small letters, so "Maya" and "maya" cannot be two accounts.
+  usernameKey          String    @unique
   email                String    @unique
   passwordHash         String
   phone                String
   role                 UserRole  @default(CUSTOMER)
   /// When this customer said they forgot their password. Cleared once they have a new one.
   passwordResetAskedAt DateTime?
+  /// Set when the owner made a new password for them. They choose their own at their next sign-in.
+  mustChangePassword   Boolean   @default(false)
   /// The shopper's bag: [{ productId, size, colour, quantity }]. Kept here so it survives signing out.
   bag                  Json      @default("[]")
   /// Product ids the shopper saved as favourites.
@@ -54,8 +70,21 @@ model User {
   updatedAt            DateTime  @updatedAt
   addresses            Address[]
   orders               Order[]
+  sessions             Session[]
 
   @@index([createdAt])
+}
+
+/// One signed-in device. Signing out deletes it, so a copied cookie stops working at once.
+model Session {
+  id        String   @id
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Order {
@@ -66,6 +95,9 @@ model Order {
   status          OrderStatus   @default(PENDING)
   paymentMethod   PaymentMethod
   paymentStatus   PaymentStatus @default(UNPAID)
+  stockState      StockState    @default(TAKEN)
+  /// Placed with a matching stock record in Sanity (stockHold.<id>), so its stock can be returned safely more than once.
+  stockHeld       Boolean       @default(false)
   subtotal        Int
   shipping        Int
   tax             Int
@@ -82,6 +114,7 @@ model Order {
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([paymentStatus, createdAt])
+  @@index([stockState, updatedAt])
 }
 
 model OrderItem {

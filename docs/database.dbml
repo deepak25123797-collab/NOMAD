@@ -25,6 +25,13 @@ Enum PaymentMethod {
   WHATSAPP
 }
 
+Enum StockState {
+  TAKING [note: 'Being placed: hidden everywhere until the stock is taken']
+  TAKEN
+  RETURNING [note: 'Cancelled; retried every minute until the stock is back']
+  RETURNED
+}
+
 Enum PaymentStatus {
   UNPAID
   COD_PENDING
@@ -36,11 +43,13 @@ Table User {
   id varchar [pk, note: 'cuid']
   name varchar [not null]
   username varchar [unique, not null]
+  usernameKey varchar [unique, not null, note: 'The username in small letters, so "Maya" and "maya" cannot be two accounts']
   email varchar [unique, not null]
   passwordHash varchar [not null, note: 'Argon2id. Old bcrypt hashes are upgraded at the next sign-in']
   phone varchar [not null]
   role UserRole [not null, default: 'CUSTOMER']
   passwordResetAskedAt timestamp [note: 'Set by "Forgot password"; the owner sends a new one']
+  mustChangePassword boolean [not null, default: false, note: 'The owner made the password; the customer chooses their own at the next sign-in']
   bag json [not null, default: '[]', note: '[{ productId, size, colour, quantity }] so the bag survives signing out']
   saved "varchar[]" [not null, default: '{}', note: 'Favourite product ids (Sanity)']
   termsAcceptedAt timestamp [note: 'When they ticked "I agree to the terms" at sign-up. Empty for accounts made before 26 Dec 2026']
@@ -50,6 +59,18 @@ Table User {
 
   indexes {
     createdAt
+  }
+}
+
+Table Session {
+  id varchar [pk, note: 'Random, named inside the signed cookie']
+  userId varchar [not null, ref: > User.id, note: 'Deleted with the user (cascade)']
+  expiresAt timestamp [not null, note: '7 days after signing in; expired rows are cleared hourly']
+  createdAt timestamp [not null, default: `now()`]
+
+  indexes {
+    userId
+    expiresAt
   }
 }
 
@@ -75,10 +96,12 @@ Table Order {
   id varchar [pk]
   orderNumber varchar [unique, not null, note: 'NMD-YYYYMMDD-XXXXXX, shown to the shopper']
   idempotencyKey varchar [unique, not null, note: 'Sent by the browser: a retried request never makes a second order']
-  userId varchar [ref: > User.id, note: 'A user with orders cannot be deleted (restrict)']
+  userId varchar [ref: > User.id, note: 'Optional. Restrict: deleting an account first clears this link, so the order stays for the tax records']
   status OrderStatus [not null, default: 'PENDING']
   paymentMethod PaymentMethod [not null]
   paymentStatus PaymentStatus [not null, default: 'UNPAID']
+  stockState StockState [not null, default: 'TAKEN']
+  stockHeld boolean [not null, default: false, note: 'Has a stock record in Sanity (stockHold.<id>). False for orders placed before 27 Dec 2026']
   subtotal int [not null, note: 'NPR, prices read from Sanity by the server, never from the browser']
   shipping int [not null]
   tax int [not null, note: '13% VAT']
@@ -94,6 +117,7 @@ Table Order {
     (userId, createdAt)
     (status, createdAt)
     (paymentStatus, createdAt)
+    (stockState, updatedAt)
   }
 }
 

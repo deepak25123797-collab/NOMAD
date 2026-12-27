@@ -32,6 +32,8 @@ function SignedInOnly() {
   if (!checked) return <AccountCheck />;
   // Someone who pressed Sign out starts fresh, so the next person does not land on their page.
   if (!user) return <Navigate to="/login" replace state={signedOut ? null : { from: pathname + search }} />;
+  // A password the owner sent by message is known to more than one person, so it is replaced first.
+  if (user.mustChangePassword && pathname !== '/account') return <Navigate to="/account" replace />;
   return <Outlet />;
 }
 

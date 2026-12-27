@@ -1,6 +1,6 @@
 # 5. Backend schema: where customer data lives, and who can see it
 
-[All documentation](README.md) · Previous: [4. Design brief](04-design-brief.md) · Next: [6. Implementation plan](06-implementation-plan.md)
+[All documentation](README.md) · Previous: [4. Design brief](04-design-brief.md) · Next: [6. Implementation plan](06-implementation-plan.md) · Drawing: [05-backend-schema.drawio](05-backend-schema.drawio)
 
 The tables and how they connect are in [Database](database.md) ([database.dbml](database.dbml) for dbdiagram.io).
 This page answers the questions that matter for customers' data: what is kept, where, who can read it, for how
@@ -19,10 +19,10 @@ flowchart LR
     logs[Request logs<br/>no IP addresses]
   end
   subgraph neon [Neon Postgres, Sydney]
-    db[(User, Address,<br/>Order, OrderItem)]
+    db[(User, Session, Address,<br/>Order, OrderItem)]
   end
   subgraph sanity [Sanity]
-    cat[(Products, stock,<br/>photos, settings)]
+    cat[(Products, stock, stock records,<br/>photos, settings)]
   end
   gh[GitHub artifact<br/>encrypted backup, 30 days]
   pc[Owner's computer<br/>backup, 14 days]
@@ -34,7 +34,8 @@ flowchart LR
   db -- "daily, on npm run dev" --> pc
 ```
 
-Sanity holds no customer data. Orders change only stock counts there.
+Sanity holds no customer data. Orders change only stock counts there, plus a private stock record for each order
+(`stockHold.<order id>`: product, colour, size and quantity, nothing about the person).
 
 ## Every piece of personal data
 
@@ -44,11 +45,12 @@ Sanity holds no customer data. Orders change only stock counts there.
 | Password | `User.passwordHash`, Argon2id only | Sign-in | Same | Same; changing the password replaces it |
 | Terms agreed, and which version | `User.termsAcceptedAt`, `termsVersion` | Proof of agreement | Same | Same |
 | Forgotten-password request | `User.passwordResetAskedAt` | Owner sends a new password | Until a new password, 7 days at most | Automatic |
+| Password made by the owner | `User.mustChangePassword` (true or false only) | The customer chooses their own at the next sign-in | Until they do | Automatic |
 | Bag and saved items | `User.bag`, `User.saved`, and a copy in browser storage | Same bag on every device | Until deleted / signing out clears the device copy | Delete my account / Sign out |
 | Delivery addresses | `Address` | Faster checkout | Until the account is deleted | Delete my account (cascade) |
 | Orders: name, phone, address, items, prices, payment | `Order.shippingAddress` (JSON), `OrderItem` | Delivery, sales records | As long as tax law requires | Kept when the account is deleted, with `userId` set to empty |
 | Size-finder height, weight, measurements | Browser storage only (`nomad-size-finder`) | Size advice | Until sign-out | Sign out; never sent to the server |
-| Session | Cookie `nomad_session` (HttpOnly, SameSite=Lax, Secure in production) | Stay signed in | 7 days, or until the password changes | Sign out deletes it on that device |
+| Session | Cookie `nomad_session` (HttpOnly, SameSite=Lax, Secure in production), and a `Session` row: a random id, the account and the end date | Stay signed in | 7 days, or until the password changes | Sign out deletes both; a new password deletes every other one; expired rows are cleared hourly; Delete my account (cascade) |
 | IP address | Server memory only | Rate limits | Up to 1 hour | Automatic; never written down |
 | Request log line | Render logs: time, route, status, duration, request id | Finding faults, speed (P95) | Render's log retention | Automatic |
 | Backups | GitHub artifact (encrypted, AES-256-GCM) and the owner's computer (gzip, not encrypted) | Recovery | 30 days and 14 days | Automatic rotation |

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Heart, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { firstColour, isSoldOut, ONE_SIZE, stockOf } from '../data';
 import type { Product } from '../data';
 import { formatNpr } from '../lib/pricing';
 import { useShopper, useUi } from '../store';
+import LiquidHeart from './LiquidHeart';
 import Photo from './Photo';
 
 function ProductCard({ product, showNew = false, eager = false }: { product: Product; showNew?: boolean; eager?: boolean }) {
@@ -38,7 +39,7 @@ function ProductCard({ product, showNew = false, eager = false }: { product: Pro
           aria-pressed={saved}
           aria-label={saved ? `Remove ${product.name} from saved` : `Save ${product.name}`}
           onClick={() => toggleSaved(product.id)}
-        ><Heart fill={saved ? 'currentColor' : 'none'} /></button>
+        ><LiquidHeart full={saved} /></button>
         {!soldOut && (picking
           ? <div className="card-sizes" role="group" aria-label={`Size of ${product.name}`}>
               {product.sizes.map((size) => (

@@ -45,7 +45,11 @@ export const useSections = () => {
   return groupBySection(products, sectionOrder);
 };
 
-export type Account = { id: string; name: string; username: string; email: string; phone: string; role: 'ADMIN' | 'CUSTOMER' };
+export type Account = {
+  id: string; name: string; username: string; email: string; phone: string; role: 'ADMIN' | 'CUSTOMER';
+  /** The owner made this account's password, so the customer chooses their own before shopping on. */
+  mustChangePassword?: boolean;
+};
 
 type AccountStore = {
   user: Account | null;

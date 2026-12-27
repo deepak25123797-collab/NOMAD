@@ -7,12 +7,16 @@ import { PasswordMatch, PasswordRules } from '../components/PasswordRules';
 import Photo from '../components/Photo';
 import { Logo } from '../components/Plate';
 import { api, errorMessage } from '../lib/api';
+import { inStudio } from './admin/studio';
 import { whatsappLink } from '../sanity/settings';
 import { useAccount, useCatalog } from '../store';
 import type { Account } from '../store';
 
 /** Admins start in admin and customers in the shop, unless they were opening a particular page. */
 function firstPage(user: Account, from?: string) {
+  // Studio's Orders tab only shows admin pages. A customer account lands there too, so it sees "Use another account"
+  // instead of the whole shop opening inside Studio.
+  if (inStudio) return from?.startsWith('/admin') ? from : '/admin';
   const isAdmin = user.role === 'ADMIN';
   if (!from || from === '/' || (!isAdmin && from.startsWith('/admin'))) return isAdmin ? '/admin' : '/';
   return from;

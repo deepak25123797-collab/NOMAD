@@ -6,7 +6,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import Photo from '../components/Photo';
 import { Plate } from '../components/Plate';
 import WalletPayment from '../components/WalletPayment';
-import { optionLabel, paymentLabel, streetLine } from '../data';
+import { landmarkLine, optionLabel, paymentLabel, streetLine } from '../data';
 import type { Order } from '../data';
 import { api, errorMessage } from '../lib/api';
 import { formatNpr } from '../lib/pricing';
@@ -42,7 +42,7 @@ function OrderDetails() {
   if (!order) {
     return (
       <Reveal ready={Boolean(problem)} placeholder={waiting}>
-        <div className="narrow"><h1>Find your order</h1><p>Enter the mobile number you ordered with to open this order.</p><TrackForm orderNumber={orderNumber} /></div>
+        <div className="narrow"><title>Find your order | NOMAD Nepal</title><h1>Find your order</h1><p>Enter the mobile number you ordered with to open this order.</p><TrackForm orderNumber={orderNumber} /></div>
       </Reveal>
     );
   }
@@ -90,7 +90,7 @@ function OrderDetails() {
         </section>
         <section>
           <h2>Going to</h2>
-          <address>{address.fullName}<br />{address.phone}<br />{streetLine(address)}<br />{address.municipality}, {order.district}{address.landmark && <><br />Near {address.landmark}</>}</address>
+          <address>{address.fullName}<br />{address.phone}<br />{streetLine(address)}<br />{address.municipality}, {order.district}{address.landmark && <><br />{landmarkLine(address.landmark)}</>}</address>
           <h2>Payment</h2>
           <p>{paymentLabel(order)}</p>
           {order.status === 'PENDING' && <button type="button" className="button button-line" onClick={() => setCancelling(true)}>Cancel this order</button>}

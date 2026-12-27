@@ -6,7 +6,11 @@ export const sanityClient = createClient({
   apiVersion: '2025-02-19',
   useCdn: false,
   // A Sanity answer that takes longer than this is treated as failed, so the shop does not hang waiting.
-  timeout: 15_000
+  timeout: 15_000,
+  // Tests only: a stand-in for Sanity on this computer, so test orders never touch the real stock.
+  ...(process.env.SANITY_TEST_HOST && process.env.NODE_ENV !== 'production'
+    ? { apiHost: process.env.SANITY_TEST_HOST, useProjectHostname: false }
+    : {})
 });
 
 /** Null until SANITY_API_TOKEN is set: the shop can be read, but nothing can be changed. */
@@ -92,19 +96,66 @@ const TRIES = 8;
 const TRIES_WITH_DRAFT = 3;
 
 /**
+ * Each order placed now has a stock record in Sanity, stockHold.<order id>, made in the same transaction that takes
+ * its stock. Returning the stock deletes the record in the same transaction, so stock can only come back once
+ * however often a return is tried, and a crash halfway can always be put right (server/stockSweeper.ts).
+ * Ids with a dot are private in Sanity: only the server's token can read them.
+ */
+export const holdId = (orderId: string) => `stockHold.${orderId}`;
+export type StockHold = { _id: string; _rev: string; _createdAt: string; orderId: string; lines: StockLine[] };
+
+/**
  * Takes stock out of Sanity (-1) or puts it back (1), all lines in one transaction.
  * Taking stock fails if any line is short. Putting it back skips sizes, colours or
  * products that have since been removed, and returns how many lines were skipped.
  *
  * A change that is still unpublished in Studio (a draft) has its own copy of the stock. It is
  * counted along, so publishing it later does not undo the orders placed since.
+ *
+ * For orders placed before stock records, without one. Use takeStock and giveBackStock for new orders.
  */
 export async function adjustInventory(lines: StockLine[], direction: -1 | 1): Promise<number> {
+  return (await withWriter((writer) => changeStock(writer, direction, { lines }))).skipped;
+}
+
+/** Takes an order's stock and writes its stock record, together. */
+export async function takeStock(orderId: string, lines: StockLine[]): Promise<void> {
+  await withWriter((writer) => changeStock(writer, -1, { lines, take: orderId }));
+}
+
+/**
+ * Puts an order's stock back and deletes its stock record, together. `returned` is false when there was no record
+ * left, because the stock was already returned. Safe to call again and again.
+ */
+export async function giveBackStock(orderId: string): Promise<{ returned: boolean; skipped: number }> {
+  const { skipped, held } = await withWriter((writer) => changeStock(writer, 1, { lines: [], giveBack: orderId }));
+  return { returned: held, skipped };
+}
+
+/** Forgets a delivered order's stock record. The stock stays sold. */
+export async function forgetHold(orderId: string): Promise<void> {
+  await withWriter((writer) => writer.delete(holdId(orderId)));
+}
+
+/** Stock records older than `before`, for the sweeper to check against the orders. */
+export async function oldHolds(before: Date): Promise<StockHold[]> {
+  return withWriter((writer) => writer.fetch<StockHold[]>(
+    '*[_type == "stockHold" && _createdAt < $before] | order(_createdAt asc) [0...200] { _id, _rev, _createdAt, orderId, lines }',
+    { before: before.toISOString() },
+    { perspective: 'raw' }
+  ));
+}
+
+export async function holdExists(orderId: string): Promise<boolean> {
+  return withWriter(async (writer) => (await writer.fetch<number>('count(*[_id == $id])', { id: holdId(orderId) }, { perspective: 'raw' })) > 0);
+}
+
+async function withWriter<T>(work: (writer: NonNullable<typeof sanityWriteClient>) => Promise<T>): Promise<T> {
   if (!sanityWriteClient) throw new InventoryNotConfiguredError();
   try {
-    const skipped = await changeStock(sanityWriteClient, lines, direction);
+    const result = await work(sanityWriteClient);
     noteTokenResult();
-    return skipped;
+    return result;
   } catch (error) {
     noteTokenResult(error);
     // A refused token means stock cannot be changed: the same as having no token, so orders get the same clear answer.
@@ -113,16 +164,26 @@ export async function adjustInventory(lines: StockLine[], direction: -1 | 1): Pr
   }
 }
 
-async function changeStock(writer: NonNullable<typeof sanityWriteClient>, lines: StockLine[], direction: -1 | 1): Promise<number> {
-  const grouped = new Map<string, StockLine>();
-  for (const line of lines) {
-    const key = JSON.stringify([line.productId, line.colour, line.size]);
-    grouped.set(key, { ...line, quantity: line.quantity + (grouped.get(key)?.quantity ?? 0) });
-  }
-  const ids = [...new Set([...grouped.values()].map(({ productId }) => productId))];
+type StockJob = { lines: StockLine[]; take?: string; giveBack?: string };
 
+async function changeStock(writer: NonNullable<typeof sanityWriteClient>, direction: -1 | 1, job: StockJob): Promise<{ skipped: number; held: boolean }> {
   for (let attempt = 0; attempt < TRIES; attempt += 1) {
-    const products: InventoryProduct[] = await writer.fetch<InventoryProduct[]>(
+    // Giving back reads the lines from the stock record itself, fresh on every try.
+    let lines = job.lines;
+    let hold: Pick<StockHold, '_rev' | 'lines'> | null = null;
+    if (job.giveBack) {
+      hold = await writer.fetch<Pick<StockHold, '_rev' | 'lines'> | null>('*[_id == $id][0] { _rev, lines }', { id: holdId(job.giveBack) }, { perspective: 'raw' });
+      if (!hold) return { skipped: 0, held: false };
+      lines = hold.lines ?? [];
+    }
+
+    const grouped = new Map<string, StockLine>();
+    for (const line of lines) {
+      const key = JSON.stringify([line.productId, line.colour, line.size]);
+      grouped.set(key, { ...line, quantity: line.quantity + (grouped.get(key)?.quantity ?? 0) });
+    }
+    const ids = [...new Set([...grouped.values()].map(({ productId }) => productId))];
+    const products: InventoryProduct[] = ids.length === 0 ? [] : await writer.fetch<InventoryProduct[]>(
       '*[_type == "product" && _id in $ids] { _id, _rev, title, isActive, colorVariants[] { _key, name, stockBySize[] { size, quantity } } }',
       { ids: ids.flatMap((id) => [id, `drafts.${id}`]) },
       { perspective: 'raw' }
@@ -168,15 +229,28 @@ async function changeStock(writer: NonNullable<typeof sanityWriteClient>, lines:
       const drafted = draftRows?.[draftStock]?.quantity;
       if (draft && typeof drafted === 'number') change(draft, draftVariant, draftStock, Math.max(0, drafted + direction * line.quantity));
     }
-    if (updates.size === 0) return skipped;
+    if (updates.size === 0 && !job.take && !job.giveBack) return { skipped, held: false };
 
     const transaction = writer.transaction();
     for (const [id, { rev, set }] of updates) {
       transaction.patch(id, (patch) => patch.ifRevisionId(rev).set(set));
     }
+    if (job.take) {
+      transaction.create({
+        _id: holdId(job.take), _type: 'stockHold', orderId: job.take,
+        lines: [...grouped.values()].map((line, index) => ({ _key: `line${index}`, ...line }))
+      });
+    }
+    if (job.giveBack && hold) {
+      // Only the try that still sees this exact record may delete it, so two returns at once cannot both count.
+      const id = holdId(job.giveBack);
+      const rev = hold._rev;
+      transaction.patch(id, (patch) => patch.ifRevisionId(rev).set({ returning: true }));
+      transaction.delete(id);
+    }
     try {
       await transaction.commit();
-      return skipped;
+      return { skipped, held: Boolean(job.take || hold) };
     } catch (error) {
       if (isRevisionConflict(error) && attempt < TRIES - 1) continue;
       throw error;

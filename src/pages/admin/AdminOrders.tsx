@@ -3,9 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import Photo from '../../components/Photo';
 import { Plate, StatusTag } from '../../components/Plate';
-import { optionLabel, paymentLabel, streetLine } from '../../data';
+import { landmarkLine, optionLabel, paymentLabel, streetLine } from '../../data';
 import type { Order, OrderStatus } from '../../data';
 import { api, errorMessage } from '../../lib/api';
+import { useGlide } from '../../lib/motion';
 import { formatNpr } from '../../lib/pricing';
 import { inStudio, openInStudio } from './studio';
 
@@ -20,6 +21,7 @@ const TABS: Array<{ id: string; label: string; statuses: OrderStatus[]; empty: s
 type Counts = Record<'new' | 'confirmed' | 'delivered' | 'cancelled', number>;
 type OrderPage = { orders: AdminOrder[]; nextCursor: string | null; counts: Counts };
 const STOCK_WARNING = 'The stock could not be put back for every item. Check the stock of those items.';
+const STOCK_LATER = 'Sanity is not answering right now, so the stock goes back on its own within a few minutes.';
 
 function AdminOrders({ onHandled }: { onHandled: () => void }) {
   const [list, setOrders] = useState<AdminOrder[] | null>(null);
@@ -99,11 +101,12 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
   }, [load]);
 
   const setStatus = async (order: AdminOrder, status: 'CONFIRMED' | 'DELIVERED' | 'CANCELLED') => {
-    const result = await api<{ stockReturned: boolean }>('PATCH', `/admin/orders/${order.id}`, { status });
+    const result = await api<{ stockReturned: boolean; stockRetrying?: boolean }>('PATCH', `/admin/orders/${order.id}`, { status });
     setOrders((current) => current?.map((item) => item.id === order.id ? { ...item, status } : item) ?? null);
     void load(true);
     const done = { CONFIRMED: 'confirmed. It is now under To deliver.', DELIVERED: 'marked as delivered.', CANCELLED: 'cancelled.' }[status];
-    setNotice({ text: `${order.orderNumber} ${done}${result.stockReturned ? '' : ` ${STOCK_WARNING}`}`, isError: !result.stockReturned });
+    const stock = result.stockReturned ? '' : result.stockRetrying ? ` ${STOCK_LATER}` : ` ${STOCK_WARNING}`;
+    setNotice({ text: `${order.orderNumber} ${done}${stock}`, isError: !result.stockReturned && !result.stockRetrying });
     onHandled();
   };
   const setPaid = async (order: AdminOrder, paid: boolean) => {
@@ -130,14 +133,16 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
     }
   };
   const remove = async (order: AdminOrder) => {
-    const result = await api<{ stockReturned: boolean }>('DELETE', `/admin/orders/${order.id}`);
+    await api('DELETE', `/admin/orders/${order.id}`);
     setOrders((current) => current?.filter(({ id }) => id !== order.id) ?? null);
     void load(true);
-    setNotice({ text: `${order.orderNumber} deleted.${result.stockReturned ? '' : ` ${STOCK_WARNING}`}`, isError: !result.stockReturned });
+    setNotice({ text: `${order.orderNumber} deleted.`, isError: false });
     onHandled();
   };
 
   const current = TABS.find(({ id }) => id === tab) ?? TABS[0];
+  const tabs = useRef<HTMLDivElement>(null);
+  useGlide(tabs, "[aria-pressed='true']", `${current.id}|${query}`, 'admin-tabs');
   // An order handled a moment ago leaves its tab straight away, before the refreshed list arrives.
   const shown = (orders ?? []).filter((order) => query || current.statuses.includes(order.status));
 
@@ -148,7 +153,7 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
         <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Find by customer, item or number" aria-label="Find an order" />
         <button type="button" className="button button-line" onClick={() => void load(true)}>Refresh</button>
       </div>
-      <div className="admin-tabs" role="group" aria-label="Order status">
+      <div className="admin-tabs" role="group" aria-label="Order status" ref={tabs}>
         {TABS.map(({ id, label }) => (
           <button type="button" key={id} aria-pressed={!query && id === current.id} onClick={() => { setTyped(''); setParams({ tab: id }, { replace: true }); }}>
             {label} <b>{counts?.[id as keyof Counts] ?? ''}</b>
@@ -176,7 +181,7 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
                 <a href={`tel:${address.phone.replace(/[^\d+]/g, '')}`}>{address.phone}</a>
                 <span>{streetLine(address)}, {address.municipality}</span>
                 <span>{order.district}, {order.province}</span>
-                {address.landmark && <span>Near {address.landmark}</span>}
+                {address.landmark && <span>{landmarkLine(address.landmark)}</span>}
                 <small>{order.user ? `Account: ${order.user.email}` : 'Ordered without an account'}</small>
               </address>
               <ul className="slip-items">
@@ -201,7 +206,7 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
                 {order.status === 'PENDING' && <button type="button" className="button button-red" disabled={busyId === order.id} onClick={() => void advance(order, 'CONFIRMED')}>Confirm order</button>}
                 {['CONFIRMED', 'SHIPPED'].includes(order.status) && <button type="button" className="button button-red" disabled={busyId === order.id} onClick={() => void advance(order, 'DELIVERED')}>Mark delivered</button>}
                 {isOpen && <button type="button" className="button button-line" onClick={() => setAsking({ order, action: 'cancel' })}>Cancel order</button>}
-                <button type="button" className="text-button" onClick={() => setAsking({ order, action: 'delete' })}>Delete</button>
+                {order.status === 'CANCELLED' && <button type="button" className="text-button" onClick={() => setAsking({ order, action: 'delete' })}>Delete</button>}
               </div>
             </li>
           );
@@ -218,11 +223,7 @@ function AdminOrders({ onHandled }: { onHandled: () => void }) {
       />}
       {asking?.action === 'delete' && <ConfirmDialog
         title={`Delete ${asking.order.orderNumber} for good?`}
-        body={asking.order.status === 'DELIVERED'
-          ? 'This removes your record of the sale. It cannot be brought back.'
-          : asking.order.status === 'CANCELLED'
-            ? 'The order disappears for you and the customer. It cannot be brought back.'
-            : 'The order disappears for you and the customer, and the items go back into stock. It cannot be brought back.'}
+        body="The order disappears for you and the customer. It cannot be brought back."
         action="Delete order" keep="Keep order"
         onConfirm={() => remove(asking.order)}
         onClose={() => setAsking(null)}

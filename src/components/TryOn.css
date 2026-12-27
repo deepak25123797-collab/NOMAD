@@ -1,28 +1,29 @@
 /* The size finder: a dialog over the product page with the figure on the left and the advice on the right. */
-.fit-dialog { width: min(1180px, calc(100vw - 32px)); max-width: none; height: min(920px, calc(100dvh - 32px)); max-height: none; margin: auto; padding: 0; border: 0; border-radius: 12px; background: #fff; color: inherit; box-shadow: 0 20px 60px rgb(0 0 0 / .3); }
-.fit-dialog::backdrop { background: rgb(15 17 19 / .55); }
-.fit-dialog:focus { outline: none; }
+.fit-dialog { width: min(1180px, calc(100vw - 32px)); max-width: none; height: min(920px, calc(100dvh - 32px)); max-height: none; margin: auto; padding: 0; border: 0; border-radius: 12px; background: #fff; color: inherit; box-shadow: var(--shadow-dialog); }
+.fit-dialog::backdrop { background: rgb(22 24 26 / .55); }
+/* The dialog takes focus when it opens; only a mouse click hides the ring, the keyboard still shows it. */
+.fit-dialog:focus:not(:focus-visible) { outline: none; }
 .fit-dialog-inner { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
 .fit-dialog-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; padding: 18px 22px 14px; border-bottom: 1px solid var(--color-line); }
 .fit-dialog-head h2 { font-size: 22px; }
 .fit-dialog-head p { margin-top: 2px; color: var(--color-muted); }
 .fit-dialog .fit-layout { padding: 20px 22px; overflow-y: auto; overscroll-behavior: contain; }
 .fit-dialog-foot { display: flex; gap: 18px; align-items: center; justify-content: flex-end; padding: 12px 22px; border-top: 1px solid var(--color-line); background: #fff; }
-.fit-sold-line { color: #8a1c12; font-weight: 600; }
-.fit-sizes button.fit-sold strong { color: #8d9298; text-decoration: line-through; }
-.fit-sizes .fit-sold-note { color: #8a1c12 !important; font-weight: 600; }
+.fit-sold-line { color: var(--color-plate-deep); font-weight: 600; }
+.fit-sizes button.fit-sold strong { color: var(--color-quiet); text-decoration: line-through; }
+.fit-sizes .fit-sold-note { color: var(--color-plate-deep) !important; font-weight: 600; }
 
 .fit-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 36px; align-items: start; }
-.fit-stage { position: sticky; top: 0; border-radius: 10px; background: linear-gradient(#f6f4f1, #ece8e3); }
-.fit-model { display: block; width: 100%; max-height: min(82vh, 760px); }
+.fit-stage { position: sticky; top: 0; border-radius: 10px; background: linear-gradient(var(--color-shine), color-mix(in srgb, var(--color-shine), var(--color-chip) 30%) 40%, color-mix(in srgb, var(--color-shine), var(--color-chip) 70%) 75%, var(--color-chip)); }
+.fit-model { display: block; width: 100%; max-height: min(82svh, 760px); }
 /* Changing size or moving a slider reshapes the figure and clothes smoothly. */
 .fit-model path { transition: d .28s ease; }
 @media (prefers-reduced-motion: reduce) { .fit-model path { transition: none; } }
-.fit-ruler line { stroke: #b9b2aa; stroke-width: .35; }
-.fit-ruler text { fill: #8f877e; font-size: 3.2px; }
-.fit-ruler .fit-head-line { stroke: #c43c2b; stroke-dasharray: 1.4 1.2; }
-.fit-ruler .fit-head-text { fill: #c43c2b; font-size: 3.6px; font-weight: 600; }
-.fit-ruler .fit-floor { stroke: #a39b92; stroke-width: .5; }
+.fit-ruler line { stroke: color-mix(in srgb, var(--color-line), var(--color-edge) 45%); stroke-width: .35; }
+.fit-ruler text { fill: var(--color-muted); font-size: 3.2px; font-weight: 500; }
+.fit-ruler .fit-head-line { stroke: var(--color-plate); stroke-dasharray: 1.4 1.2; }
+.fit-ruler .fit-head-text { fill: var(--color-plate); font-size: 3.6px; font-weight: 600; }
+.fit-ruler .fit-floor { stroke: var(--color-edge); stroke-width: .5; }
 
 .fit-controls { display: grid; gap: 18px; }
 .fit-controls h2 { font-size: 22px; }
@@ -35,18 +36,18 @@
 .fit-sizes > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
 .fit-sizes button { display: grid; gap: 1px; justify-items: center; padding: 9px 4px 7px; border: 1px solid var(--color-edge); border-radius: var(--radius); background: #fff; line-height: 1.2; }
 .fit-sizes button strong { font-size: 18px; }
-.fit-sizes button em { color: #157f3c; font-size: 11px; font-style: normal; font-weight: 700; }
-.fit-sizes button small { color: var(--color-muted); font-size: 11.5px; }
+.fit-sizes button em { color: var(--color-delivered); font-size: 11px; font-style: normal; font-weight: 700; }
+.fit-sizes button small { color: var(--color-muted); font-size: 11.5px; font-weight: 500; }
 .fit-sizes button[aria-pressed='true'] { border-color: var(--color-ink); background: var(--color-ink); color: #fff; }
-.fit-sizes button[aria-pressed='true'] small { color: #d4d7da; }
-.fit-sizes button[aria-pressed='true'] em { color: #7ee2a2; }
+.fit-sizes button[aria-pressed='true'] small { color: var(--color-on-ink); }
+.fit-sizes button[aria-pressed='true'] em { color: var(--color-good-bright); }
 
 .fit-result { display: grid; gap: 10px; padding: 16px; border-radius: 10px; background: var(--color-tarmac); }
-.fit-result ul { margin: 4px 0 0; padding-left: 18px; color: #3d4247; }
+.fit-result ul { margin: 4px 0 0; padding-left: 18px; color: var(--color-ink-soft); }
 .fit-word { display: inline-block; padding: 5px 11px 3px; border-radius: 999px; font-weight: 700; }
-.fit-good-fit { background: #d9f2e1; color: #0f5d2c; }
-.fit-snug { background: #fff1cc; color: #6b4a00; }
-.fit-too-tight { background: #fde2df; color: #8a1c12; }
+.fit-good-fit { background: var(--color-good-wash); color: var(--color-good-deep); }
+.fit-snug { background: hsl(42 100% 90%); color: hsl(42 100% 21%); }
+.fit-too-tight { background: var(--color-plate-wash); color: var(--color-plate-deep); }
 .fit-suits { line-height: 1.5; }
 
 .fit-hint { color: var(--color-muted); font-size: 14px; }
@@ -54,35 +55,35 @@
 @media (max-width: 820px) {
   .fit-layout { grid-template-columns: 1fr; gap: 20px; }
   .fit-stage { position: static; }
-  .fit-model { max-height: 62vh; margin: 0 auto; }
+  .fit-model { max-height: 62svh; margin: 0 auto; }
 }
 
 /* Size advice */
-.fit-relaxed { background: #e0ecfb; color: #1d4a80; }
-.fit-oversized { background: #ece3fa; color: #4f2c86; }
+.fit-relaxed { background: hsl(213 80% 93%); color: hsl(213 63% 31%); }
+.fit-oversized { background: hsl(263 70% 94%); color: hsl(263 51% 35%); }
 .fit-choice legend { margin-bottom: 8px; font-weight: 600; }
 .fit-choice > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .fit-choice button { padding: 7px 12px 6px; border: 1px solid var(--color-edge); border-radius: 999px; background: #fff; font-size: 14px; }
 .fit-choice button[aria-pressed='true'] { border-color: var(--color-ink); background: var(--color-ink); color: #fff; }
-.fit-choice small { display: block; margin-top: 6px; color: var(--color-muted); font-size: 13px; }
+.fit-choice small { display: block; margin-top: 6px; color: var(--color-muted); font-size: 13px; font-weight: 500; }
 .fit-measure summary { cursor: pointer; font-weight: 600; }
 .fit-measure[open] { display: grid; gap: 10px; }
 .fit-measure-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
 .fit-measure-grid small { color: var(--color-muted); font-weight: 500; }
-.fit-measure-grid .fit-problem { color: #8a1c12; font-size: 12.5px; }
+.fit-measure-grid .fit-problem { color: var(--color-plate-deep); font-size: 12.5px; font-weight: 500; }
 .fit-pick { font-size: 18px; }
 .fit-pick strong { font-size: 24px; }
 .fit-pick span { color: var(--color-muted); font-size: 15px; }
-.fit-viewing { color: #3d4247; }
+.fit-viewing { color: var(--color-ink-soft); }
 .fit-numbers { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 8px 0 0; font-size: 14.5px; }
-.fit-numbers dt { color: #3d4247; }
-.fit-numbers dt small { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #fff; color: var(--color-muted); font-size: 11.5px; }
+.fit-numbers dt { color: var(--color-ink-soft); }
+.fit-numbers dt small { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #fff; color: var(--color-muted); font-size: 11.5px; font-weight: 500; }
 .fit-numbers dd { margin: 0; font-weight: 600; }
-.fit-numbers .fit-bad { color: #8a1c12; }
+.fit-numbers .fit-bad { color: var(--color-plate-deep); }
 .fit-why p { font-weight: 600; }
 .fit-why ul { font-size: 14.5px; }
 @media (max-width: 420px) { .fit-measure-grid { grid-template-columns: 1fr; } .fit-numbers { grid-template-columns: 1fr; } .fit-numbers dd { margin-bottom: 4px; } }
-.fit-none { font-size: 16px; color: #8a1c12; }
+.fit-none { font-size: 16px; color: var(--color-plate-deep); }
 
 /* A garment worn in its photo's shape slides to a new size like the drawn outlines. */
 .fit-cloth { transition: transform .28s ease; }
@@ -94,11 +95,13 @@
 .fit-measure-box { display: grid; gap: 4px; }
 .fit-measure-box > label { font-size: 14px; font-weight: 600; }
 .fit-stepper { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; border: 1px solid var(--color-edge); border-radius: var(--radius); overflow: hidden; background: #fff; }
-.fit-stepper:focus-within { outline: 2px solid var(--color-ink); outline-offset: 1px; }
-.fit-stepper:has(input[aria-invalid='true']) { border-color: #b3261e; }
-.fit-stepper button { border: 0; background: #f1f2f3; font-size: 18px; line-height: 1; }
-.fit-stepper button:active { background: #e2e4e6; }
-.fit-stepper input { width: 100%; min-width: 0; padding: 8px 6px; border: 0; font: inherit; font-weight: 500; text-align: center; outline: none; }
+.fit-stepper:focus-within { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+.fit-stepper:has(input[aria-invalid='true']) { border-color: var(--color-plate); }
+.fit-stepper button { border: 0; background: var(--color-tarmac); font-size: 18px; line-height: 1; }
+.fit-stepper button:active { background: var(--color-chip); }
+.fit-stepper input { width: 100%; min-width: 0; padding: 8px 6px; border: 0; font: inherit; font-weight: 500; text-align: center; }
+/* The whole stepper draws the ring (above), so the number box inside does not draw a second one. */
+.fit-stepper input:focus-visible { outline: none; }
 .fit-problem .text-button { font-size: 12.5px; }
 
 @media (max-width: 820px) {

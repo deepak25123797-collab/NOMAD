@@ -37,9 +37,9 @@ function AdminPage() {
       <header className="admin-header">
         {!inStudio && <Link to="/" aria-label="NOMAD Nepal, shop home"><Logo /></Link>}
         <nav aria-label="Admin">
-          <NavLink to="/admin" end>Orders{waiting.orders > 0 && <b title="New orders">{waiting.orders}</b>}</NavLink>
+          <NavLink to="/admin" end>Orders{waiting.orders > 0 && <b>{waiting.orders} new</b>}</NavLink>
           {!inStudio && <NavLink to="/admin/items">Items</NavLink>}
-          <NavLink to="/admin/customers">Customers{waiting.passwords > 0 && <b title="Waiting for a new password">{waiting.passwords}</b>}</NavLink>
+          <NavLink to="/admin/customers">Customers{waiting.passwords > 0 && <b>{waiting.passwords} waiting</b>}</NavLink>
           {!inStudio && <NavLink to="/admin/website">Website</NavLink>}
         </nav>
         <div>

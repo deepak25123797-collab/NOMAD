@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Ruler } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import LiquidHeart from '../components/LiquidHeart';
 import Photo from '../components/Photo';
 import ProductCard from '../components/ProductCard';
 import Reveal from '../components/Reveal';
@@ -141,7 +142,7 @@ function ProductDetails({ product }: { product: Product }) {
                 <button type="button" className="button button-line" onClick={() => pick(() => openPanel('bag'))}>Add to bag</button>
               </div>}
           <p className="product-more">
-            <button type="button" className="text-button" onClick={() => toggleSaved(product.id)}>{saved ? 'Saved. Remove?' : 'Save for later'}</button>
+            <button type="button" className="text-button save-later" onClick={() => toggleSaved(product.id)}><LiquidHeart full={saved} />{saved ? 'Saved. Remove?' : 'Save for later'}</button>
             {settings.whatsappNumber && <a href={whatsappLink(settings.whatsappNumber, `Hello, I would like to ask about ${product.name}${size ? ` (${optionLabel(size, colour)})` : ''}: ${window.location.href}`)} target="_blank" rel="noreferrer">Ask on WhatsApp</a>}
           </p>
 
@@ -193,6 +194,7 @@ function ProductPage() {
       {product
         ? <ProductDetails product={product} key={product.id} />
         : <div className="page-message">
+          <title>Item not found | NOMAD Nepal</title>
           <h1>This item is no longer in the shop</h1>
           <Link to="/shop" className="button button-dark">See what is</Link>
         </div>}

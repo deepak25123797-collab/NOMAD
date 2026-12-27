@@ -11,6 +11,24 @@
   --color-edge: #868b91;
   --color-tarmac: #f1f2f4;
   --color-delivered: #1f6b3a;
+  /* Every grey is the same cool blue-grey as the ink (hue 210), and every red is the plate's own red (hue 356), only
+     lighter or darker. Nothing warm or orange slips in. */
+  --color-ink-soft: #3d4247;
+  --color-quiet: #8d9298;
+  --color-chip: #e2e4e6;
+  --color-shine: #f6f7f8;
+  --color-on-ink: #d7dadd;
+  --color-on-ink-muted: #b4b9be;
+  --color-on-ink-line: #3b3f43;
+  --color-plate-deep: hsl(356 80% 27%);
+  --color-plate-wash: hsl(356 75% 95%);
+  --color-good-wash: hsl(141 50% 90%);
+  --color-good-deep: hsl(141 72% 21%);
+  --color-good-bright: hsl(141 62% 69%);
+  /* Eased fades: a straight two-stop fade shows a hard edge where it starts, so these follow an ease curve. */
+  --fade-to-ink: rgb(12 14 16 / 0) 0%, rgb(12 14 16 / .05) 19%, rgb(12 14 16 / .19) 34%, rgb(12 14 16 / .36) 47%, rgb(12 14 16 / .5) 58%, rgb(12 14 16 / .62) 72%, rgb(12 14 16 / .69) 86%, rgb(12 14 16 / .72) 100%;
+  /* Shadows carry a little of the colour they fall on instead of flat black. */
+  --shadow-dialog: 0 2px 6px rgb(22 26 30 / .08), 0 24px 64px rgb(22 26 30 / .22);
   --font-sans: 'Anek Latin Variable', 'Anek Devanagari Variable', 'Noto Sans Devanagari', system-ui, sans-serif;
 }
 
@@ -23,6 +41,8 @@
   font-size: 17px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  /* Opening quote marks sit just outside the text edge, so the letters line up (Safari; others ignore it). */
+  hanging-punctuation: first allow-end last;
 }
 html:has(dialog[open]) { overflow: hidden; }
 body { min-width: 320px; }
@@ -44,13 +64,13 @@ h2 { font-size: clamp(22px, 2.2vw, 28px); }
 .tag-pending { box-shadow: inset 0 0 0 1.5px var(--color-plate); color: var(--color-plate); }
 .tag-confirmed, .tag-shipped { background: var(--color-ink); color: #fff; }
 .tag-delivered { background: var(--color-delivered); color: #fff; }
-.tag-cancelled { background: #e2e4e6; color: var(--color-muted); }
+.tag-cancelled { background: var(--color-chip); color: var(--color-muted); }
 
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 20px 5px; border-radius: var(--radius); font-weight: 600; text-align: center; transition: background-color .12s; }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 20px 5px; border-radius: var(--radius); font-weight: 600; text-align: center; white-space: nowrap; transition: background-color .12s; }
 .button-red { background: var(--color-plate); color: #fff; }
 .button-red:hover { background: var(--color-plate-dark); }
 .button-dark { background: var(--color-ink); color: #fff; }
-.button-dark:hover { background: #000; }
+.button-dark:hover { background: hsl(210 8% 4%); }
 .button-white { background: #fff; color: var(--color-ink); }
 .button-white:hover { background: var(--color-tarmac); }
 .button-line { box-shadow: inset 0 0 0 1.5px var(--color-ink); }
@@ -83,7 +103,7 @@ input[type='checkbox'], input[type='radio'] { width: 19px; height: 19px; flex: n
 .password-visibility-toggle svg { width: 20px; }
 
 .photo-missing { display: block; background: var(--color-tarmac); }
-.confirm { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 26px; border-radius: 10px; }
+.confirm { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 26px; border-radius: 10px; box-shadow: var(--shadow-dialog); }
 .confirm::backdrop { background: rgb(22 24 26 / .55); }
 .confirm p { margin-top: 10px; }
 .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }

@@ -12,13 +12,15 @@ size, colour, photo and price at the time of the order.
 ```mermaid
 erDiagram
   User ||--o{ Address : "has saved"
-  User ||--o{ Order : places
+  User ||--o{ Session : "is signed in on"
+  User |o--o{ Order : "places (an order keeps its row if the account is deleted)"
   Order ||--|{ OrderItem : contains
   OrderItem }o--|| SanityProduct : "copy of (no foreign key)"
 
   User {
     string id PK
     string username UK
+    string usernameKey UK "username in small letters"
     string email UK
     string passwordHash "Argon2id"
     string phone
@@ -26,8 +28,14 @@ erDiagram
     json bag "the bag, kept across sign-outs"
     string_array saved "favourite product ids"
     datetime passwordResetAskedAt
+    boolean mustChangePassword "owner made the password"
     datetime termsAcceptedAt "when they agreed at sign-up"
     string termsVersion "which terms, as 2026-12-26"
+  }
+  Session {
+    string id PK "random, inside the cookie"
+    string userId FK
+    datetime expiresAt "7 days"
   }
   Address {
     string id PK
@@ -44,6 +52,8 @@ erDiagram
     enum status "PENDING to DELIVERED or CANCELLED"
     enum paymentMethod "ESEWA KHALTI COD WHATSAPP"
     enum paymentStatus "UNPAID COD_PENDING PAID"
+    enum stockState "TAKING TAKEN RETURNING RETURNED"
+    boolean stockHeld "has a stock record in Sanity"
     int subtotal
     int shipping
     int tax "13 percent VAT"

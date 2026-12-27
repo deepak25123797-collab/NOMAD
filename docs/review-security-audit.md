@@ -21,11 +21,13 @@ Three things are left that code alone cannot finish; they are under [Actions](#a
 | Passwords hashed | Pass | Argon2id, OWASP settings. One old bcrypt hash is left and is upgraded at that person's next sign-in. |
 | Weak and common passwords refused | Fixed today | A common word with numbers added ("Password123", "Nepal2025") and the person's own name, username or email are refused. Tests: `npm run test:passwords`. |
 | XSS | Pass | React escapes all text, nothing uses `dangerouslySetInnerHTML`, the content policy allows scripts only from the shop, and social links must start with `https://`. |
-| Rate limits | Pass, see action 1 | 600 API requests a minute per connection; 10 wrong sign-ins per 15 minutes per connection and per account; limits on sign-up, orders, order lookups and bag saves. |
+| Rate limits | Pass, see action 1 | 600 API requests a minute per connection; 10 wrong sign-ins per 15 minutes per connection and 50 per account (raised 27 Dec, so a stranger cannot lock someone out); limits on sign-up, orders, order lookups and bag saves. |
 | CORS only for our own domain | Pass | The server sends no CORS headers, so other sites cannot read answers. A POST from another site, or with no origin, is refused with 403. |
 | Security headers | Pass | Checked on a production build: content policy, HSTS, `X-Frame-Options: SAMEORIGIN`, `nosniff`, `Referrer-Policy: no-referrer`, no `X-Powered-By`. |
 | Debug mode off | Pass | `NODE_ENV=production` on Render. Errors answer "Something went wrong" with no details or stack. The build has no source maps. |
 | Exposed files | Pass | `/.env`, `/.git/config`, `/package.json`, server source, `/render.yaml` and `../` tricks were requested: each returns the shop's home page or 404, never the file. |
+| Admin hidden from search engines | Fixed 27 Dec | `/studio`, `/static` and `/api` send `X-Robots-Tag: noindex, nofollow`. This only keeps them out of search results; the sign-in check is what protects them. |
+| Account download and deletion (added 26 Dec) | Pass, rechecked 27 Dec | Both need sign-in; deletion needs the password, is rate-limited, refused from other sites and for the owner's account. Sign-up refuses missing boxes, including `"true"` sent as text. |
 | Uploads checked | Pass | Admin only, 10 MB at most, JPG, PNG or WebP, and the file's own first bytes must match, whatever the browser claims. |
 | Packages up to date | Fixed today | Shop: `npm audit` now finds 0. The `mysql2` advisory came from the Prisma tools; it is pinned to the fixed 3.27.0. Studio: Sanity 7.1.0, 26 advisories down to 17, all inside Sanity's own build tools, which never run on the live site. |
 | Unused code removed | Fixed today | `eslint.config.mjs` (a leftover Next.js config for a linter that is not installed) and the unused `@neon/env` package are gone. |
@@ -47,9 +49,14 @@ Three things are left that code alone cannot finish; they are under [Actions](#a
 
 ## Smaller points
 
-- Signing out deletes the session cookie on that device but does not cancel the session itself: a stolen cookie works
-  for up to 7 days, or until the password changes. A session version on each account would fix this; it needs a
-  database migration.
+- **The `testcustomer` account was deleted** on 27 Dec, with its 3 finished orders (2 cancelled, 1 delivered, so no
+  stock to return). It was a working login with a password made before the password rules.
+
+- **Fixed 27 Dec:** signing out now deletes the session on the server too (a `Session` table), so a stolen cookie stops
+  working at once. A password made by the owner signs the customer out everywhere and must be replaced at their next
+  sign-in. Usernames are unique whatever the capitals, in the database itself.
+- Sign-up no longer says outright that an email has an account, but trying many emails could still tell. Only a
+  sign-up link sent by email would close this fully; the sign-up limit per connection makes it slow.
 - Rate limits live in the server's memory and reset when it restarts ([Gaps found](review-gaps-found.md)).
 - Prisma 8 changes how the database client is loaded (there is no `@prisma/client` 8), so it is a separate upgrade.
 - `npm install` holds back the install scripts of `prisma`, `@prisma/engines` and `esbuild`. Everything builds and runs

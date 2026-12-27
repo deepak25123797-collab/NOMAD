@@ -1,6 +1,6 @@
 # 2. Technical requirements
 
-[All documentation](README.md) · Previous: [1. Product requirements](01-product-requirements.md) · Next: [3. App flow](03-app-flow.md)
+[All documentation](README.md) · Previous: [1. Product requirements](01-product-requirements.md) · Next: [3. App flow](03-app-flow.md) · Drawing: [02-technical-requirements.drawio](02-technical-requirements.drawio)
 
 What the shop is built on, the exact versions, and the rules for adding anything new, so nobody has to guess
 halfway through. Versions are the ones installed on 26 December 2026; `package-lock.json` is the source of truth.
@@ -37,7 +37,7 @@ More in [The big picture](architecture.md).
 | Validation | zod | 4.6.7 | Every request body and query is parsed before use. |
 | Database | PostgreSQL on Neon | 18 | Managed, free tier, branches for testing. |
 | Database access | Prisma with `@prisma/adapter-pg` and `pg` | 7.10.1 / 8.23.1 | Typed queries and migrations. No raw SQL. |
-| Sessions | jose (JWT, HS256) | 6.3.1 | Signed cookie, checked against the database on every request. |
+| Sessions | jose (JWT, HS256) | 6.3.1 | Signed cookie naming a row in the `Session` table, checked against the database on every request. |
 | Passwords | @node-rs/argon2 (Argon2id) | 2.2.2 | OWASP settings. bcryptjs 3.0.3 stays only to upgrade old hashes. |
 | Security headers | helmet | 8.3.1 | Content policy, HSTS, no framing. |
 | Rate limits | express-rate-limit | 8.7.6 | In memory, so one server only. |
@@ -106,7 +106,7 @@ Every change (POST, PUT, PATCH, DELETE) must come from the shop's own address. "
 | `POST /api/auth/forgot` | anyone | Ask the owner for a new password |
 | `GET /api/auth/me` | signed in | Who is signed in |
 | `PUT /api/auth/profile` | signed in | Change details or password |
-| `POST /api/auth/logout` | anyone | Sign out on this device |
+| `POST /api/auth/logout` | anyone | Sign out on this device; the server deletes the session, so a copied cookie stops working |
 | `GET`, `PUT /api/shopper` | signed in | Read or save the bag and saved items |
 | `GET /api/account/data` | signed in | Download everything kept about the account |
 | `POST /api/account/delete` | signed in (customer) | Delete the account |
@@ -114,8 +114,8 @@ Every change (POST, PUT, PATCH, DELETE) must come from the shop's own address. "
 | `GET /api/orders` | signed in | Own orders |
 | `POST /api/orders` | signed in | Place an order |
 | `POST /api/orders/lookup`, `/cancel` | anyone with number + phone | Open or cancel one order |
-| `GET /api/admin/orders`, `PATCH`, `DELETE /api/admin/orders/:id` | admin | Orders |
-| `GET /api/admin/customers`, `POST /api/admin/customers/:id/password` | admin | Customers, new password |
+| `GET /api/admin/orders`, `PATCH`, `DELETE /api/admin/orders/:id` | admin | Orders (delete: cancelled orders only) |
+| `GET /api/admin/customers`, `POST /api/admin/customers/:id/password` | admin | Customers, 50 a page (`cursor`); new password, which signs the customer out and must be replaced at their next sign-in |
 | `/api/admin/products`, `/sections`, `/images`, `/settings` | admin | Catalogue edits |
 | `GET /api/admin/waiting`, `/speed` | admin | Menu counts, speed |
 

@@ -1,6 +1,6 @@
 # 4. Design brief
 
-[All documentation](README.md) · Previous: [3. App flow](03-app-flow.md) · Next: [5. Backend schema](05-backend-schema.md)
+[All documentation](README.md) · Previous: [3. App flow](03-app-flow.md) · Next: [5. Backend schema](05-backend-schema.md) · Drawing: [04-design-brief.drawio](04-design-brief.drawio)
 
 How NOMAD looks and sounds, so every screen stays on brand. The values here are the ones in `src/index.css`
 and `src/App.css`; change them there, and here.
