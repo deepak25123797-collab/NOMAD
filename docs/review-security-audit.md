@@ -37,7 +37,9 @@ Three things are left that code alone cannot finish; they are under [Actions](#a
 
 ## Actions
 
-1. **Confirm the proxy setting on Render.** `TRUST_PROXY_HOPS` is 3, a number reported by Render users and not
+1. **Confirm the proxy setting on Render.** Done 27 Dec on the live site: the rate limit is keyed on each visitor's own
+   address (the limit header's key matches the visitor's public address), and adding a fake `X-Forwarded-For` does
+   not give a fresh limit. Original note: `TRUST_PROXY_HOPS` is 3, a number reported by Render users and not
    documented by Render. If it is too high, someone can fake their address and avoid the per-connection limits; the
    per-account sign-in limit still holds. If it is too low, every visitor shares one limit. Check once after the next
    deploy that two different phones get separate limits.
