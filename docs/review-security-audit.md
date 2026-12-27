@@ -32,7 +32,7 @@ Three things are left that code alone cannot finish; they are under [Actions](#a
 | Packages up to date | Fixed today | Shop: `npm audit` now finds 0. The `mysql2` advisory came from the Prisma tools; it is pinned to the fixed 3.27.0. Studio: Sanity 7.1.0, 26 advisories down to 17, all inside Sanity's own build tools, which never run on the live site. |
 | Unused code removed | Fixed today | `eslint.config.mjs` (a leftover Next.js config for a linter that is not installed) and the unused `@neon/env` package are gone. |
 | Database connection | Fixed today | TLS 1.3 with the certificate checked and `channel_binding=require`. The code now asks for `verify-full`, because the next major version of `pg` would otherwise stop checking the certificate. |
-| Database private | Partly, see actions 2 and 3 | Neon needs the password and an encrypted connection, but accepts connections from any address. The shop connects as the database owner. |
+| Database private | Partly, see action 3 | Neon needs the password and an encrypted connection, but accepts connections from any address. Since 27 Dec the shop connects as `nomad_app`, which can only read and change rows: creating, changing, emptying or dropping tables was tested and refused. |
 
 ## Actions
 
@@ -40,9 +40,9 @@ Three things are left that code alone cannot finish; they are under [Actions](#a
    documented by Render. If it is too high, someone can fake their address and avoid the per-connection limits; the
    per-account sign-in limit still holds. If it is too low, every visitor shares one limit. Check once after the next
    deploy that two different phones get separate limits.
-2. **Give the shop its own database role.** It now signs in as `neondb_owner`, which can create roles and databases.
-   A role that can only read and write the shop's tables would limit the damage if the server were ever broken into.
-   Migrations keep using the owner. This changes the live database and Render's settings, so it needs its own change.
+2. **Give the shop its own database role.** Done 27 Dec. The shop signs in as `nomad_app` (rows only). The owner
+   login (`neondb_owner`) is used only by GitHub, to apply database updates after the checks pass and to make the
+   nightly backup, so Render never holds it. New tables made by later updates get the same row rights by themselves.
 3. **Keep the database password private.** Neon's IP allow list needs a paid plan. Until then, the random
    password is what protects the database: change it in Neon (and in Render and the GitHub secret) if it is ever
    shared, pasted in a chat or shown in a screenshot.

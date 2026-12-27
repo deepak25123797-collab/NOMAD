@@ -70,7 +70,7 @@ Real values live in `.env.local` on the owner's computer and in Render's dashboa
 
 | Name | Used by | What it is |
 | --- | --- | --- |
-| `DATABASE_URL` | server, Prisma, backups | Neon connection string, pooled, `sslmode=require` (the code makes it `verify-full`) |
+| `DATABASE_URL` | server, backups | Neon connection string, pooled, `sslmode=require` (the code makes it `verify-full`). On this computer and on Render it is the limited `nomad_app` login (rows only). The GitHub secret of the same name is the owner login, used only to apply database updates and make backups. |
 | `AUTH_SECRET` | server | 32+ random characters that sign sessions |
 | `SANITY_API_TOKEN` | server | Sanity Editor token: prices, stock, admin edits |
 | `APP_ORIGIN` | server | The shop's own address(es); other sites cannot send changes |
@@ -90,7 +90,7 @@ Real values live in `.env.local` on the owner's computer and in Render's dashboa
 | `npm run lint` | oxlint |
 | `npm run test:passwords`, `npm run test:fit` | Unit tests, no database |
 | `npm run test:api` | API tests. They create and delete one test account in the database in `.env.local`. |
-| `npm run db:migrate` / `db:deploy` | Make / apply migrations |
+| `npm run db:migrate` / `db:deploy` | Make / apply migrations. The live database gets them from GitHub after the checks pass, not from this computer. |
 | `npm run db:backup`, `db:backup:get` | Back up now / fetch the latest GitHub backup |
 
 ## API

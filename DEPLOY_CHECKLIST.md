@@ -4,7 +4,8 @@
 
 - [ ] Create a free PostgreSQL project at Neon and copy the pooled connection string, including `sslmode=require`.
 - [ ] Deploy this repository on Render through `render.yaml`, on the free plan.
-- [ ] In Render, set `DATABASE_URL` and `SANITY_API_TOKEN` (Editor permission). `AUTH_SECRET` is generated.
+- [ ] In GitHub (Settings, Secrets and variables, Actions), add `DATABASE_URL` with the Neon **owner** login (`neondb_owner`) and `BACKUP_PASSPHRASE`. GitHub uses the owner login to apply database updates and make the nightly backup.
+- [ ] In Render, set `DATABASE_URL` to the limited **`nomad_app`** login, never the owner login, and set `SANITY_API_TOKEN` (Editor permission). `AUTH_SECRET` is generated.
 - [ ] Before the first deploy, keep `region: singapore` in `render.yaml`. Render cannot change it later.
 - [ ] Open `https://<service>.onrender.com/api/health`; it should return `{"status":"ok"}`.
 - [ ] Check `TRUST_PROXY_HOPS`. It is set to 3, which Render users report but Render does not document. If it is wrong, visitors can share one rate limit or get around it.

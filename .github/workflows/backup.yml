@@ -2,7 +2,7 @@
 # BACKUP_PASSPHRASE and keeps it for 30 days. It runs whether or not the owner's computer is on.
 #
 # Needs two repository secrets (Settings > Secrets and variables > Actions):
-#   DATABASE_URL       the Neon connection string, the same one Render uses
+#   DATABASE_URL       the Neon owner login (neondb_owner), also used to apply database updates
 #   BACKUP_PASSPHRASE  a long random passphrase. Keep a copy somewhere safe: without it the backups cannot be opened.
 #
 # Get the newest copy on your computer with: npm run db:backup:get

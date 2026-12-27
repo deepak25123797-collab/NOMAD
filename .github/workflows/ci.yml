@@ -1,7 +1,11 @@
 # Checks every push the way Render would run it: install, build, update an empty database, start the built
 # shop and run the API tests against it. Render waits for this to pass before deploying
 # (autoDeployTrigger: checksPass in render.yaml), so a broken update never reaches customers.
-# Uses a throwaway database: it never touches the live one and needs no secrets.
+# The tests use a throwaway database and need no secrets.
+#
+# On main only, once the tests pass, the last job applies new database updates to the live database with
+# the owner login (repository secret DATABASE_URL). Render itself only has the limited nomad_app login,
+# which can read and change rows but cannot create, change or delete tables.
 name: Checks
 
 on:
@@ -14,7 +18,8 @@ permissions:
 
 concurrency:
   group: checks-${{ github.ref }}
-  cancel-in-progress: true
+  # Never stop a run on main half way: it may be updating the live database.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build-and-test:
@@ -78,3 +83,35 @@ jobs:
       - name: Server log
         if: always()
         run: cat server.log || true
+
+  update-live-database:
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: live-database
+      cancel-in-progress: false
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Check the secret is set
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the repository secret DATABASE_URL (the Neon owner login). Render will not deploy until this job passes."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci --include=dev
+
+      # Does nothing when the live database already has every update.
+      - name: Apply database updates
+        run: npx prisma migrate deploy
