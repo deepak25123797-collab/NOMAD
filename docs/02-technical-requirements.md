@@ -72,7 +72,7 @@ No secret is kept in a project file. `DATABASE_URL` is locked with Windows' encr
 | --- | --- | --- |
 | `DATABASE_URL` | server, backups | Neon connection string, pooled, `sslmode=require` (the code makes it `verify-full`). On this computer and on Render it is the limited `nomad_app` login (rows only). The GitHub secret of the same name is the owner login, used only to apply database updates and make backups. |
 | `AUTH_SECRET` | server | 32+ random characters that sign sessions. Kept in `AppSecret` |
-| `SANITY_API_TOKEN` | server | Sanity Editor token: prices, stock, admin edits. Kept in `AppSecret`; renewed by the owner's computer |
+| `SANITY_API_TOKEN` | server | Sanity Editor token: prices, stock, admin edits. Kept in `AppSecret`; replaced every 30 minutes by the owner's computer while the shop runs there (`SANITY_TOKEN_ROTATE_MINUTES`) |
 | `APP_ORIGIN` | server | The shop's own address(es); other sites cannot send changes |
 | `TRUST_PROXY_HOPS` | server | Proxies in front of the server; 3 on Render |
 | `NODE_ENV` | server | `production` on Render: Secure cookie, HSTS, serves the built pages |

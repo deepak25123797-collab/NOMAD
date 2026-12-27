@@ -90,10 +90,12 @@ that are not secret.
 - `SANITY_API_TOKEN`: a Sanity Editor token. **Without it, orders and the admin Items and Website pages do not work.**
   On your own computer this is automatic: `npm run dev` first checks the token saved in the database, and if it is
   missing or refused, makes a new Editor token labelled "NOMAD local dev" and saves it there (run
-  `npm run sanity:token` to do only this). While the shop runs, the server keeps checking every ten minutes and the
-  moment Sanity refuses the token, and switches to a new one without a restart. It needs the Sanity CLI to be logged
-  in once: `cd studio && npx sanity login`. The live server never makes tokens: when Sanity refuses its token, it
-  reads the database again and picks up the one this computer saved.
+  `npm run sanity:token` to do only this). While the shop runs on this computer, it **replaces the token with a fresh
+  one every 30 minutes** (`SANITY_TOKEN_ROTATE_MINUTES`, at least 5) and deletes the old one two minutes later, so a
+  token is only ever good for about half an hour. It also checks every ten minutes and renews at once if Sanity
+  refuses the token. It needs the Sanity CLI to be logged in once: `cd studio && npx sanity login`. Only this computer
+  makes tokens, because only it has your Sanity login. The live server never makes them: when Sanity refuses its
+  token, it reads the newest one from the database and does the same work again, so a customer never notices.
 
 The `AppSecret` rows are left out of both backups, so keep a copy of `BACKUP_PASSPHRASE` in a password manager too:
 GitHub also has it, but nobody can read a GitHub secret back. Never commit any of these or give them a `VITE_` prefix.

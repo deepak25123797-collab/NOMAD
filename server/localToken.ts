@@ -93,9 +93,18 @@ export async function ensureLocalToken(current: string | undefined, log: (messag
   }
 
   log(`[sanity-token] The Sanity token is ${lastVerdict}. Making a new Editor token for this computer...`);
+  return makeLocalToken(log, 0);
+}
+
+/**
+ * Makes a new Editor token, saves it in the database, and deletes this computer's older tokens after `graceMs`,
+ * so a server still holding the old one has time to finish what it is doing. Returns undefined if any step fails,
+ * and then nothing is deleted.
+ */
+async function makeLocalToken(log: (message: string) => void, graceMs: number): Promise<string | undefined> {
   let answer: string;
   try {
-    answer = sanity(['tokens', 'add', `${LABEL} ${new Date().toISOString().slice(0, 10)}`, '--role', 'editor', '--json', '--yes', '-p', projectId]);
+    answer = sanity(['tokens', 'add', `${LABEL} ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, '--role', 'editor', '--json', '--yes', '-p', projectId]);
   } catch (error) {
     const detail = (error as { stderr?: string }).stderr?.trim().split('\n').at(-1) ?? '';
     log(`[sanity-token] Could not make a token. In studio/, run "npx sanity login" once. ${detail}`);
@@ -119,7 +128,19 @@ export async function ensureLocalToken(current: string | undefined, log: (messag
     log(`[sanity-token] Could not save the new token in the database: ${error instanceof Error ? error.message : error}`);
     return token;
   }
-  removeOldLocalTokens((parsed as { id?: string }).id);
+  const keepId = (parsed as { id?: string }).id;
+  if (graceMs > 0) setTimeout(() => removeOldLocalTokens(keepId), graceMs).unref();
+  else removeOldLocalTokens(keepId);
   log('[sanity-token] New token saved in the shop database.');
   return token;
+}
+
+/** How often this computer replaces the token while the shop runs. 30 minutes, or SANITY_TOKEN_ROTATE_MINUTES (5 or more). */
+export const rotateEveryMs = () => Math.max(5, Number(process.env.SANITY_TOKEN_ROTATE_MINUTES) || 30) * 60_000;
+
+/** Replaces a working token with a new one. Old ones made here are deleted two minutes later. */
+export async function rotateLocalToken(log: (message: string) => void = console.log): Promise<string | undefined> {
+  if (!isOwnComputer()) return undefined;
+  log('[sanity-token] Time for a fresh token...');
+  return makeLocalToken(log, 2 * 60_000);
 }

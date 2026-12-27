@@ -14,8 +14,8 @@ import { accountRouter, TERMS_VERSION } from './account.js';
 import { catalogRouter } from './catalog.js';
 import { customersRouter, stillWaiting } from './customers.js';
 import { keepAwake, readOrigins } from './hosting.js';
-import { checkSanityToken, currentToken, sanityTokenState, switchToken, whenTokenRefused } from './inventory.js';
-import { ensureLocalToken, isOwnComputer } from './localToken.js';
+import { checkSanityToken, currentToken, sanityTokenState, switchToken, whenTokenRefused, whereNewerTokensAre } from './inventory.js';
+import { ensureLocalToken, isOwnComputer, rotateEveryMs, rotateLocalToken } from './localToken.js';
 import { readStoredSecret } from './secrets.js';
 import { log, requestLog, speedReport } from './observability.js';
 import { ordersRouter } from './orders.js';
@@ -513,15 +513,19 @@ const clearOldSessions = () => prisma.session.deleteMany({ where: { expiresAt: {
 void clearOldSessions();
 setInterval(() => void clearOldSessions(), 60 * 60 * 1000).unref();
 
-// On the owner's computer the token renews itself, so Sanity and the shop stay connected while the shop runs:
-// checked every ten minutes and the moment Sanity refuses it. The live server never makes tokens.
+// A refused token is retried once with the newest one saved in the database (server/inventory.ts).
+whereNewerTokensAre(() => readStoredSecret('SANITY_API_TOKEN'));
+
+// On the owner's computer, and only there, the token is replaced with a fresh one every half hour while the shop runs,
+// and renewed straight away if Sanity refuses it (checked every ten minutes too). Each new one is saved in the
+// database, where the live server finds it. The live server never makes tokens.
 if (isOwnComputer()) {
   let renewing = false;
-  const keepTokenWorking = async () => {
+  const onlyOne = (job: () => Promise<string | undefined>) => async () => {
     if (renewing) return;
     renewing = true;
     try {
-      const token = await ensureLocalToken(currentToken());
+      const token = await job();
       if (token) switchToken(token);
     } catch (error) {
       console.warn('[sanity-token] Could not renew the token now; will try again.', error instanceof Error ? error.message : '');
@@ -529,11 +533,13 @@ if (isOwnComputer()) {
       renewing = false;
     }
   };
+  const keepTokenWorking = onlyOne(() => ensureLocalToken(currentToken()));
+  const freshToken = onlyOne(() => rotateLocalToken());
   whenTokenRefused(() => void keepTokenWorking());
   setInterval(() => void keepTokenWorking(), 10 * 60 * 1000).unref();
+  setInterval(() => void freshToken(), rotateEveryMs()).unref();
 } else {
-  // The live server never makes tokens. When Sanity refuses the one it has, it reads the database again: the owner's
-  // computer may have saved a newer one there (server/secrets.ts). At most once a minute.
+  // When Sanity refuses the token outside a request (the six-hourly check), look in the database too. At most once a minute.
   let lastLook = 0;
   whenTokenRefused(() => {
     if (Date.now() - lastLook < 60_000) return;

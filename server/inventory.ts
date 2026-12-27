@@ -55,6 +55,19 @@ export function noteTokenResult(error?: unknown) {
 }
 
 let onRefused: (() => void) | undefined;
+let reload: (() => Promise<string | undefined>) | undefined;
+/**
+ * How to find a newer token when Sanity refuses this one: the owner's computer replaces it every half hour and
+ * saves the new one in the database (server/localToken.ts). Set by server/index.ts.
+ */
+export const whereNewerTokensAre = (finder: () => Promise<string | undefined>) => { reload = finder; };
+/** True when a different token was found and is now in use. */
+async function tryNewerToken() {
+  const token = await reload?.().catch(() => undefined);
+  if (!token || token === currentToken()) return false;
+  switchToken(token);
+  return true;
+}
 /** On the owner's computer, a refused token starts a renewal straight away (server/index.ts). */
 export const whenTokenRefused = (listener: () => void) => { onRefused = listener; };
 
@@ -157,6 +170,17 @@ async function withWriter<T>(work: (writer: NonNullable<typeof sanityWriteClient
     noteTokenResult();
     return result;
   } catch (error) {
+    // The token was replaced since this server read it: a refused request changed nothing, so it is safe to do the
+    // same work again once with the newer token. The customer never sees the change.
+    if (isTokenRejected(error) && await tryNewerToken()) {
+      try {
+        const result = await work(sanityWriteClient);
+        noteTokenResult();
+        return result;
+      } catch (again) {
+        error = again;
+      }
+    }
     noteTokenResult(error);
     // A refused token means stock cannot be changed: the same as having no token, so orders get the same clear answer.
     if (isTokenRejected(error)) throw new InventoryNotConfiguredError('Sanity refused the token.', { cause: error });
