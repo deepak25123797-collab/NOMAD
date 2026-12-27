@@ -62,17 +62,17 @@ More in [The big picture](architecture.md).
 - **No caching layer** (Redis or similar). Browsing already comes from Sanity's CDN; the server's own reads are stock
   and orders, which must be live.
 - **One server.** Rate limits live in memory. Running two needs a shared store first.
-- **Database changes** go through a Prisma migration in `prisma/migrations/`. Render applies them as the last build step.
+- **Database changes** go through a Prisma migration in `prisma/migrations/`. GitHub applies them to the live database after its checks pass, with the owner login.
 
 ## Settings (environment variables)
 
-Real values live in `.env.local` on the owner's computer and in Render's dashboard, never in git. The names:
+`DATABASE_URL` lives in `.env.local` on the owner's computer and in Render's dashboard. `AUTH_SECRET` and `SANITY_API_TOKEN` live in the database table `AppSecret` and are read when the server starts (`server/secrets.ts`); a value in the environment is used first. None are ever in git. The names:
 
 | Name | Used by | What it is |
 | --- | --- | --- |
 | `DATABASE_URL` | server, backups | Neon connection string, pooled, `sslmode=require` (the code makes it `verify-full`). On this computer and on Render it is the limited `nomad_app` login (rows only). The GitHub secret of the same name is the owner login, used only to apply database updates and make backups. |
-| `AUTH_SECRET` | server | 32+ random characters that sign sessions |
-| `SANITY_API_TOKEN` | server | Sanity Editor token: prices, stock, admin edits |
+| `AUTH_SECRET` | server | 32+ random characters that sign sessions. Kept in `AppSecret` |
+| `SANITY_API_TOKEN` | server | Sanity Editor token: prices, stock, admin edits. Kept in `AppSecret`; renewed by the owner's computer |
 | `APP_ORIGIN` | server | The shop's own address(es); other sites cannot send changes |
 | `TRUST_PROXY_HOPS` | server | Proxies in front of the server; 3 on Render |
 | `NODE_ENV` | server | `production` on Render: Secure cookie, HSTS, serves the built pages |

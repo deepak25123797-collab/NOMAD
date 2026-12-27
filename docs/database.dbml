@@ -137,3 +137,11 @@ Table OrderItem {
     orderId
   }
 }
+
+Table AppSecret {
+  name varchar [pk, note: 'AUTH_SECRET or SANITY_API_TOKEN']
+  value text [not null, note: 'Read by the server when it starts; never sent by any API route; left out of backups']
+  updatedAt timestamp [not null]
+
+  Note: 'Secrets kept in the database instead of in files (server/secrets.ts)'
+}

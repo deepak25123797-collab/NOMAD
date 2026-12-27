@@ -42,7 +42,11 @@ async function backUp() {
       `select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1`
     );
     const data: Record<string, unknown[]> = {};
-    for (const { name } of tables) data[name] = (await client.query(`select * from "${name.replaceAll('"', '""')}"`)).rows;
+    // The secrets table is left out, so no backup file ever holds a token (server/secrets.ts).
+    for (const { name } of tables) {
+      if (name === 'AppSecret') continue;
+      data[name] = (await client.query(`select * from "${name.replaceAll('"', '""')}"`)).rows;
+    }
     await client.query('commit');
 
     fs.mkdirSync(folder, { recursive: true });

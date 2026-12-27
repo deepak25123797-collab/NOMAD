@@ -32,6 +32,7 @@ Three things are left that code alone cannot finish; they are under [Actions](#a
 | Packages up to date | Fixed today | Shop: `npm audit` now finds 0. The `mysql2` advisory came from the Prisma tools; it is pinned to the fixed 3.27.0. Studio: Sanity 7.1.0, 26 advisories down to 17, all inside Sanity's own build tools, which never run on the live site. |
 | Unused code removed | Fixed today | `eslint.config.mjs` (a leftover Next.js config for a linter that is not installed) and the unused `@neon/env` package are gone. |
 | Database connection | Fixed today | TLS 1.3 with the certificate checked and `channel_binding=require`. The code now asks for `verify-full`, because the next major version of `pg` would otherwise stop checking the certificate. |
+| Secrets out of files (27 Dec) | Done | `AUTH_SECRET` and `SANITY_API_TOKEN` are kept in the database table `AppSecret` and read when the server starts. `.env.local` and Render hold only the database address. No API route reads the table, and both backups leave its rows out. |
 | Database private | Partly, see action 3 | Neon needs the password and an encrypted connection, but accepts connections from any address. Since 27 Dec the shop connects as `nomad_app`, which can only read and change rows: creating, changing, emptying or dropping tables was tested and refused. |
 
 ## Actions

@@ -4,15 +4,15 @@
  * Used twice: before `npm run dev` starts (scripts/sanity-token.ts), and inside the running server, which
  * checks every ten minutes and whenever Sanity refuses the token, then switches to a new one without a restart.
  * A new Editor token is made with the Sanity CLI, which must be logged in on this computer once
- * (`npx sanity login` in studio/), and saved in .env.local.
+ * (`npx sanity login` in studio/), and saved in the shop database (server/secrets.ts), never in a file.
+ * The live server reads the same saved token, and reads it again whenever Sanity refuses the one it has.
  *
- * Only tokens labelled "NOMAD local dev" are ever made or deleted. Others, such as the one the live server
- * uses, are never touched. Nothing here runs on the live server.
+ * Only tokens labelled "NOMAD local dev" are ever made or deleted. Making them only happens on this computer.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createClient } from '@sanity/client';
+import { readStoredSecret, saveStoredSecret } from './secrets.js';
 
 const LABEL = 'NOMAD local dev';
 const projectId = process.env.SANITY_PROJECT_ID ?? 'mivmcb1n';
@@ -21,7 +21,6 @@ const root = process.cwd();
 const studio = path.join(root, 'studio');
 
 export const isOwnComputer = () => process.env.NODE_ENV !== 'production' && !process.env.RENDER;
-const envFile = () => process.env.SANITY_TOKEN_ENV_FILE ?? path.join(root, '.env.local');
 
 export type Verdict = 'working' | 'missing' | 'refused' | 'unknown';
 
@@ -54,20 +53,13 @@ function findSecret(value: unknown): string | undefined {
   return undefined;
 }
 
-/** The token saved in .env.local right now, which may be newer than the one this process started with. */
-export function savedToken(): string | undefined {
-  if (!existsSync(envFile())) return undefined;
-  const line = readFileSync(envFile(), 'utf8').match(/^SANITY_API_TOKEN=(.*)$/m)?.[1]?.trim();
-  return line?.replace(/^["']|["']$/g, '') || undefined;
-}
-
-function saveToken(token: string) {
-  const line = `SANITY_API_TOKEN="${token}"`;
-  const current = existsSync(envFile()) ? readFileSync(envFile(), 'utf8') : '';
-  const next = /^SANITY_API_TOKEN=.*$/m.test(current)
-    ? current.replace(/^SANITY_API_TOKEN=.*$/m, line)
-    : `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`;
-  writeFileSync(envFile(), next);
+/** The token saved in the database right now, which may be newer than the one this process started with. */
+export async function savedToken(): Promise<string | undefined> {
+  try {
+    return await readStoredSecret('SANITY_API_TOKEN');
+  } catch {
+    return undefined;
+  }
 }
 
 /** Old tokens made here, other than the new one, so they do not pile up in Sanity. */
@@ -83,13 +75,13 @@ function removeOldLocalTokens(keepId?: string) {
 }
 
 /**
- * Makes sure a working token is saved in .env.local. Returns it, or undefined when none could be had.
+ * Makes sure a working token is saved in the database. Returns it, or undefined when none could be had.
  * A token that works is never replaced, so this makes nothing on an ordinary start.
  */
 export async function ensureLocalToken(current: string | undefined, log: (message: string) => void = console.log): Promise<string | undefined> {
   if (!isOwnComputer()) return current;
   // Another run (the start-up check, or another server) may already have saved a newer one.
-  const candidates = [...new Set([current, savedToken()].filter((token): token is string => Boolean(token)))];
+  const candidates = [...new Set([current, await savedToken()].filter((token): token is string => Boolean(token)))];
   let lastVerdict: Verdict = 'missing';
   for (const token of candidates) {
     lastVerdict = await checkToken(token);
@@ -117,11 +109,17 @@ export async function ensureLocalToken(current: string | undefined, log: (messag
   }
   const token = findSecret(parsed);
   if (!token || await checkToken(token) !== 'working') {
-    log('[sanity-token] Sanity made a token but it did not work. Add one by hand in .env.local.');
+    log('[sanity-token] Sanity made a token but it did not work. Try again with npm run sanity:token.');
     return undefined;
   }
-  saveToken(token);
+  try {
+    await saveStoredSecret('SANITY_API_TOKEN', token);
+  } catch (error) {
+    // Keep the old tokens: the new one could not be saved, so nothing else knows it.
+    log(`[sanity-token] Could not save the new token in the database: ${error instanceof Error ? error.message : error}`);
+    return token;
+  }
   removeOldLocalTokens((parsed as { id?: string }).id);
-  log(`[sanity-token] New token saved in ${path.basename(envFile())}.`);
+  log('[sanity-token] New token saved in the shop database.');
   return token;
 }

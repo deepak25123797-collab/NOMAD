@@ -21,13 +21,10 @@ services:
       # 3 is reported by Render users, not documented by Render: check it after deploying.
       - key: TRUST_PROXY_HOPS
         value: "3"
-      # The limited nomad_app login (rows only), not the owner login.
+      # The limited nomad_app login (rows only), not the owner login. It is the only secret Render needs:
+      # AUTH_SECRET and SANITY_API_TOKEN are read from the database when the server starts (server/secrets.ts).
       - key: DATABASE_URL
         sync: false
-      - key: SANITY_API_TOKEN
-        sync: false
-      - key: AUTH_SECRET
-        generateValue: true
       # The free plan sleeps after 15 quiet minutes. With this on, the shop visits itself every
       # 10 minutes. That uses nearly all of the 750 free hours a month, so run only one free
       # service in this Render workspace, or set it to "false".

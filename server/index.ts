@@ -16,6 +16,7 @@ import { customersRouter, stillWaiting } from './customers.js';
 import { keepAwake, readOrigins } from './hosting.js';
 import { checkSanityToken, currentToken, sanityTokenState, switchToken, whenTokenRefused } from './inventory.js';
 import { ensureLocalToken, isOwnComputer } from './localToken.js';
+import { readStoredSecret } from './secrets.js';
 import { log, requestLog, speedReport } from './observability.js';
 import { ordersRouter } from './orders.js';
 import { startStockSweeper } from './stockSweeper.js';
@@ -26,7 +27,7 @@ import { firstIssue, phoneSchema } from './validation.js';
 const databaseUrl = process.env.DATABASE_URL;
 const authSecret = process.env.AUTH_SECRET;
 if (!databaseUrl) throw new Error('DATABASE_URL must be configured before starting the API.');
-if (!authSecret || authSecret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters.');
+if (!authSecret || authSecret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters. Keep it in the database (AppSecret table, see server/secrets.ts) or set it in the environment.');
 
 // Time limits, so a stuck database answer cannot hold a request (and the person waiting) forever.
 const pool = new Pool({ connectionString: verifiedDatabaseUrl(databaseUrl), connectionTimeoutMillis: 10_000, query_timeout: 20_000, idleTimeoutMillis: 30_000 });
@@ -530,6 +531,17 @@ if (isOwnComputer()) {
   };
   whenTokenRefused(() => void keepTokenWorking());
   setInterval(() => void keepTokenWorking(), 10 * 60 * 1000).unref();
+} else {
+  // The live server never makes tokens. When Sanity refuses the one it has, it reads the database again: the owner's
+  // computer may have saved a newer one there (server/secrets.ts). At most once a minute.
+  let lastLook = 0;
+  whenTokenRefused(() => {
+    if (Date.now() - lastLook < 60_000) return;
+    lastLook = Date.now();
+    void readStoredSecret('SANITY_API_TOKEN')
+      .then((token) => { if (token && token !== currentToken()) switchToken(token); })
+      .catch(() => undefined);
+  });
 }
 if (process.env.KEEP_AWAKE === 'true' && process.env.RENDER_EXTERNAL_URL) keepAwake(process.env.RENDER_EXTERNAL_URL);
 

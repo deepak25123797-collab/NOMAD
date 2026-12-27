@@ -74,11 +74,21 @@ npm install --prefix studio
 Copy `.env.example` to `.env.local` and fill in:
 
 - `DATABASE_URL`: your Neon connection string. For the live database use the limited `nomad_app` login (it can read and change rows, not tables). The owner login goes only in the GitHub secret `DATABASE_URL`, which applies database updates and makes backups.
-- `AUTH_SECRET`: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
-- `SANITY_API_TOKEN`: [sanity.io/manage](https://www.sanity.io/manage), your project, API, Tokens, with Editor permission. **Without it, orders and the admin Items and Website pages do not work.**
-  On your own computer this is automatic: `npm run dev` first checks the token in `.env.local`, and if it is missing or refused, makes a new Editor token labelled "NOMAD local dev" and saves it there (run `npm run sanity:token` to do only this). While the shop runs, the server keeps checking every ten minutes and the moment Sanity refuses the token, and switches to a new one without a restart, so Sanity and the shop stay connected. It needs the Sanity CLI to be logged in once: `cd studio && npx sanity login`. The live server never does this; replace its token by hand in Render.
+`DATABASE_URL` is the only secret kept outside the database, because it is the key that opens it. The other two are
+kept in the database table `AppSecret` and read when the server starts (`server/secrets.ts`), on this computer and on
+Render alike. A value set in the environment is used first, which is how the GitHub checks run.
 
-Never commit these or give them a `VITE_` prefix.
+- `AUTH_SECRET`: 32+ random characters that sign the sign-in cookie. Make one with
+  `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` and save it as the `AUTH_SECRET` row.
+- `SANITY_API_TOKEN`: a Sanity Editor token. **Without it, orders and the admin Items and Website pages do not work.**
+  On your own computer this is automatic: `npm run dev` first checks the token saved in the database, and if it is
+  missing or refused, makes a new Editor token labelled "NOMAD local dev" and saves it there (run
+  `npm run sanity:token` to do only this). While the shop runs, the server keeps checking every ten minutes and the
+  moment Sanity refuses the token, and switches to a new one without a restart. It needs the Sanity CLI to be logged
+  in once: `cd studio && npx sanity login`. The live server never makes tokens: when Sanity refuses its token, it
+  reads the database again and picks up the one this computer saved.
+
+The `AppSecret` rows are left out of both backups. Never commit any of these or give them a `VITE_` prefix.
 
 ```sh
 npm run db:generate

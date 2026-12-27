@@ -37,6 +37,11 @@ erDiagram
     string userId FK
     datetime expiresAt "7 days"
   }
+  AppSecret {
+    string name PK "AUTH_SECRET or SANITY_API_TOKEN"
+    string value "read at start-up, left out of backups"
+    datetime updatedAt
+  }
   Address {
     string id PK
     string userId FK

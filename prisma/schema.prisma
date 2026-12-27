@@ -149,3 +149,11 @@ model Address {
   @@index([userId, createdAt])
   @@index([district])
 }
+
+/// Secrets the server reads when it starts (server/secrets.ts), so they are not kept in files:
+/// AUTH_SECRET and SANITY_API_TOKEN. Backups leave these rows out.
+model AppSecret {
+  name      String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

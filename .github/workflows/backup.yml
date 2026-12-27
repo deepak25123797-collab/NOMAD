@@ -61,7 +61,8 @@ jobs:
           sudo apt-get install -y -qq postgresql-client-18 > /dev/null
 
       - name: Copy the database
-        run: $PG/pg_dump --format=custom --no-owner --no-privileges --file=nomad.dump "$DATABASE_URL"
+        # The secrets table's rows are left out, so a backup never holds a token (server/secrets.ts).
+        run: $PG/pg_dump --format=custom --no-owner --no-privileges --exclude-table-data='public."AppSecret"' --file=nomad.dump "$DATABASE_URL"
 
       # A backup that cannot be restored is not a backup. Only row counts are printed, never data.
       - name: Prove the copy restores

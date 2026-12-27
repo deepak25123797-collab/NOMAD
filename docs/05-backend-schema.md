@@ -19,7 +19,7 @@ flowchart LR
     logs[Request logs<br/>no IP addresses]
   end
   subgraph neon [Neon Postgres, Sydney]
-    db[(User, Session, Address,<br/>Order, OrderItem)]
+    db[(User, Session, Address,<br/>Order, OrderItem, AppSecret)]
   end
   subgraph sanity [Sanity]
     cat[(Products, stock, stock records,<br/>photos, settings)]
@@ -66,6 +66,7 @@ Sanity holds no customer data. Orders change only stock counts there, plus a pri
 | Sanity project members | Products, stock, settings: no customer data | Sanity's own roles |
 | GitHub | The encrypted backup only. The repository is public, so the backup is encrypted with `BACKUP_PASSPHRASE`, which only the owner has. | Encryption, not access control |
 | Anyone else | Nothing | Sessions are signed with `AUTH_SECRET`; other sites cannot send changes (origin check); the content policy stops injected scripts |
+| Server only | `AppSecret` (`AUTH_SECRET`, `SANITY_API_TOKEN`) | Read by the server when it starts. No API route reads or returns it, and backups leave its rows out |
 
 ## Rules for anyone changing the schema
 

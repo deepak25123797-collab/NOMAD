@@ -48,7 +48,7 @@ export function noteTokenResult(error?: unknown) {
   if (!sanityWriteClient) return;
   if (!error) tokenState = 'working';
   else if (isTokenRejected(error)) {
-    if (tokenState !== 'rejected') console.error('SANITY_API_TOKEN was refused by Sanity. Make a new Editor token in Sanity and put it in the server settings.');
+    if (tokenState !== 'rejected') console.error('SANITY_API_TOKEN was refused by Sanity. Run npm run sanity:token on the owner\'s computer: it saves a new one in the database, and this server reads it from there.');
     tokenState = 'rejected';
     onRefused?.();
   }
