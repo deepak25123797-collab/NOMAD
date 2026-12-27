@@ -9,11 +9,9 @@
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import dotenv from 'dotenv';
+import '../server/env.ts';
 import pg from 'pg';
 
-dotenv.config({ path: '.env.local', quiet: true });
-dotenv.config({ quiet: true });
 
 const base = process.env.API_URL ?? 'http://localhost:3001';
 const origin = 'http://localhost:5173';

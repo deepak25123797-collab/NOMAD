@@ -1,8 +1,6 @@
-import dotenv from 'dotenv';
+// Loads .env.local and, on the owner's computer, the Windows-locked DATABASE_URL (server/env.ts).
+import './server/env.ts';
 import { defineConfig, env } from 'prisma/config';
-
-dotenv.config({ path: '.env.local' });
-dotenv.config();
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',

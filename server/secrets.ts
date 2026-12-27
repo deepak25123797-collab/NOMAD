@@ -7,6 +7,9 @@
  *   AUTH_SECRET        signs the sign-in cookie
  *   SANITY_API_TOKEN   lets the server change stock and settings in Sanity
  *
+ * The table also keeps BACKUP_PASSPHRASE, for the owner's backup download (scripts/backup-get.mjs). The server
+ * never loads that one.
+ *
  * A value set in the environment (Render's settings, the GitHub checks) is used first, so a test run never
  * needs the table. The local and nightly backups leave this table's rows out.
  */
@@ -48,7 +51,21 @@ export async function readStoredSecret(name: StoredSecret): Promise<string | und
   return (await readStoredSecrets())[name];
 }
 
-export async function saveStoredSecret(name: StoredSecret, value: string) {
+/** Any row by name, for the owner's scripts. */
+export async function readNamedSecret(name: string): Promise<string | undefined> {
+  return withDatabase(async (client) => {
+    try {
+      return (await client.query<{ value: string }>('select value from "AppSecret" where name = $1', [name])).rows[0]?.value || undefined;
+    } catch (error) {
+      if (missingTable(error)) return undefined;
+      throw error;
+    }
+  });
+}
+
+export const saveStoredSecret = (name: StoredSecret, value: string) => saveNamedSecret(name, value);
+
+export async function saveNamedSecret(name: string, value: string) {
   await withDatabase((client) => client.query(
     `insert into "AppSecret" (name, value, "updatedAt") values ($1, $2, now())
      on conflict (name) do update set value = excluded.value, "updatedAt" = now()`, [name, value]));

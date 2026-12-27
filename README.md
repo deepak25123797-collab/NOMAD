@@ -74,9 +74,16 @@ npm install --prefix studio
 Copy `.env.example` to `.env.local` and fill in:
 
 - `DATABASE_URL`: your Neon connection string. For the live database use the limited `nomad_app` login (it can read and change rows, not tables). The owner login goes only in the GitHub secret `DATABASE_URL`, which applies database updates and makes backups.
-`DATABASE_URL` is the only secret kept outside the database, because it is the key that opens it. The other two are
-kept in the database table `AppSecret` and read when the server starts (`server/secrets.ts`), on this computer and on
-Render alike. A value set in the environment is used first, which is how the GitHub checks run.
+**No secret is kept in any project file.** `DATABASE_URL` is the only one kept outside the database, because it is
+the key that opens it. On the owner's computer it is locked with Windows' own encryption (DPAPI) to the owner's Windows
+account, in `%APPDATA%\NOMAD\vault`, outside the project folder: `npm run vault -- set DATABASE_URL` stores it
+(paste when asked), `npm run vault -- check DATABASE_URL` checks it. A copy of that file is useless on any other
+computer or account. On Render it is in the service's Environment settings.
+
+Everything else is kept in the database table `AppSecret` and read when needed (`server/secrets.ts`), on this computer
+and on Render alike: `AUTH_SECRET`, `SANITY_API_TOKEN`, and `BACKUP_PASSPHRASE` (used only by `npm run db:backup:get`).
+A value set in the environment is used first, which is how the GitHub checks run. `.env.local` keeps only settings
+that are not secret.
 
 - `AUTH_SECRET`: 32+ random characters that sign the sign-in cookie. Make one with
   `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` and save it as the `AUTH_SECRET` row.
@@ -88,7 +95,8 @@ Render alike. A value set in the environment is used first, which is how the Git
   in once: `cd studio && npx sanity login`. The live server never makes tokens: when Sanity refuses its token, it
   reads the database again and picks up the one this computer saved.
 
-The `AppSecret` rows are left out of both backups. Never commit any of these or give them a `VITE_` prefix.
+The `AppSecret` rows are left out of both backups, so keep a copy of `BACKUP_PASSPHRASE` in a password manager too:
+GitHub also has it, but nobody can read a GitHub secret back. Never commit any of these or give them a `VITE_` prefix.
 
 ```sh
 npm run db:generate

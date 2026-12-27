@@ -22,10 +22,11 @@
     "admin:promote": "tsx scripts/promote-admin.ts",
     "sanity:token": "tsx scripts/sanity-token.ts",
     "db:backup": "tsx scripts/backup.ts",
-    "test:api": "node --test tests/api.test.mjs",
+    "test:api": "node --import tsx --test tests/api.test.mjs",
     "test:fit": "node --import tsx --test tests/fit.test.ts",
     "test:passwords": "node --import tsx --test tests/passwords.test.ts",
-    "db:backup:get": "node scripts/backup-get.mjs"
+    "db:backup:get": "tsx scripts/backup-get.mjs",
+    "vault": "tsx scripts/vault.ts"
   },
   "dependencies": {
     "@fontsource-variable/anek-devanagari": "^6.0.0",

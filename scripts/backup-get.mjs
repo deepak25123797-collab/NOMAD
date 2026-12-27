@@ -1,7 +1,7 @@
 /**
  * Downloads the newest nightly backup from GitHub (.github/workflows/backup.yml) and unlocks it into
  * Documents/NOMAD backups, next to the local daily copies. Needs the GitHub CLI signed in (`gh auth login`)
- * and BACKUP_PASSPHRASE in .env.local.
+ * BACKUP_PASSPHRASE is read from the shop database (AppSecret table), or from the environment if set there.
  *
  *   npm run db:backup:get
  *
@@ -12,12 +12,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import dotenv from 'dotenv';
+import '../server/env.ts';
+import { readNamedSecret } from '../server/secrets.ts';
 import { unlock } from './backup-crypt.mjs';
 
-dotenv.config({ path: '.env.local', quiet: true });
-const passphrase = process.env.BACKUP_PASSPHRASE ?? '';
-if (passphrase.length < 20) throw new Error('Add BACKUP_PASSPHRASE to .env.local first.');
+const passphrase = process.env.BACKUP_PASSPHRASE || (await readNamedSecret('BACKUP_PASSPHRASE')) || '';
+if (passphrase.length < 20) throw new Error('BACKUP_PASSPHRASE is not in the database (AppSecret table) or the environment.');
 
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' }).trim();
 const runs = JSON.parse(gh('run', 'list', '--workflow', 'backup.yml', '--status', 'success', '--limit', '1', '--json', 'databaseId,createdAt'));

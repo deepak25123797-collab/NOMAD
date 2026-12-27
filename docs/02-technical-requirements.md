@@ -66,7 +66,7 @@ More in [The big picture](architecture.md).
 
 ## Settings (environment variables)
 
-`DATABASE_URL` lives in `.env.local` on the owner's computer and in Render's dashboard. `AUTH_SECRET` and `SANITY_API_TOKEN` live in the database table `AppSecret` and are read when the server starts (`server/secrets.ts`); a value in the environment is used first. None are ever in git. The names:
+No secret is kept in a project file. `DATABASE_URL` is locked with Windows' encryption (DPAPI) to the owner's Windows account on their computer (`npm run vault`, `server/env.ts`) and set in Render's dashboard. `AUTH_SECRET`, `SANITY_API_TOKEN` and `BACKUP_PASSPHRASE` live in the database table `AppSecret` (`server/secrets.ts`); a value in the environment is used first. `.env.local` keeps only settings that are not secret. None are ever in git. The names:
 
 | Name | Used by | What it is |
 | --- | --- | --- |
@@ -89,7 +89,8 @@ More in [The big picture](architecture.md).
 | `npm start` | Run the built server (what Render runs) |
 | `npm run lint` | oxlint |
 | `npm run test:passwords`, `npm run test:fit` | Unit tests, no database |
-| `npm run test:api` | API tests. They create and delete one test account in the database in `.env.local`. |
+| `npm run test:api` | API tests. They create and delete test accounts in the database `DATABASE_URL` points at. |
+| `npm run vault -- set\|check\|remove DATABASE_URL` | Lock the database address to your Windows account, check it, or remove it |
 | `npm run db:migrate` / `db:deploy` | Make / apply migrations. The live database gets them from GitHub after the checks pass, not from this computer. |
 | `npm run db:backup`, `db:backup:get` | Back up now / fetch the latest GitHub backup |
 
