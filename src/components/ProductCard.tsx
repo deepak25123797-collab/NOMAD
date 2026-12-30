@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { firstColour, isSoldOut, ONE_SIZE, stockOf } from '../data';
 import type { Product } from '../data';
+import { growFromCard } from '../lib/motion';
 import { formatNpr } from '../lib/pricing';
 import { useShopper, useUi } from '../store';
 import LiquidHeart from './LiquidHeart';
@@ -28,7 +29,7 @@ function ProductCard({ product, showNew = false, eager = false }: { product: Pro
   return (
     <article className={`card${soldOut ? ' card-soldout' : ''}`}>
       <div className="card-photo">
-        <Link to={url} tabIndex={-1} aria-hidden="true">
+        <Link to={url} tabIndex={-1} aria-hidden="true" viewTransition onClick={(event) => growFromCard(event, product.slug)}>
           <Photo src={variant?.image ?? product.image} alt="" focus={variant?.image ? undefined : product.focus} sizes="(max-width: 700px) 50vw, 25vw" eager={eager} />
           {product.hoverImage && product.colorVariants.length < 2 && <Photo src={product.hoverImage} alt="" sizes="25vw" className="card-hover" />}
         </Link>
@@ -53,7 +54,7 @@ function ProductCard({ product, showNew = false, eager = false }: { product: Pro
               onClick={() => oneSize ? addSize(ONE_SIZE) : setPicking(true)}
             ><Plus /></button>)}
       </div>
-      <h3><Link to={url}>{product.name}</Link></h3>
+      <h3><Link to={url} viewTransition onClick={(event) => growFromCard(event, product.slug)}>{product.name}</Link></h3>
       <p className="card-price">{formatNpr(product.price)}</p>
       {product.colorVariants.length > 1 && <div className="swatches">
         {product.colorVariants.map(({ name, hex }) => (

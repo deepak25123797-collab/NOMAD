@@ -1,5 +1,5 @@
 /* The size finder: a dialog over the product page with the figure on the left and the advice on the right. */
-.fit-dialog { width: min(1180px, calc(100vw - 32px)); max-width: none; height: min(920px, calc(100dvh - 32px)); max-height: none; margin: auto; padding: 0; border: 0; border-radius: 12px; background: #fff; color: inherit; box-shadow: var(--shadow-dialog); }
+.fit-dialog { width: min(1180px, calc(100vw - 32px)); max-width: none; height: min(920px, calc(100dvh - 32px)); max-height: none; margin: auto; padding: 0; border: 0; border-radius: var(--radius-panel); background: #fff; color: inherit; box-shadow: var(--shadow-dialog); }
 .fit-dialog::backdrop { background: rgb(22 24 26 / .55); }
 /* The dialog takes focus when it opens; only a mouse click hides the ring, the keyboard still shows it. */
 .fit-dialog:focus:not(:focus-visible) { outline: none; }
@@ -14,7 +14,7 @@
 .fit-sizes .fit-sold-note { color: var(--color-plate-deep) !important; font-weight: 600; }
 
 .fit-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 36px; align-items: start; }
-.fit-stage { position: sticky; top: 0; border-radius: 10px; background: linear-gradient(var(--color-shine), color-mix(in srgb, var(--color-shine), var(--color-chip) 30%) 40%, color-mix(in srgb, var(--color-shine), var(--color-chip) 70%) 75%, var(--color-chip)); }
+.fit-stage { position: sticky; top: 0; border-radius: var(--radius-panel); background: var(--color-shine); }
 .fit-model { display: block; width: 100%; max-height: min(82svh, 760px); }
 /* Changing size or moving a slider reshapes the figure and clothes smoothly. */
 .fit-model path { transition: d .28s ease; }
@@ -42,7 +42,7 @@
 .fit-sizes button[aria-pressed='true'] small { color: var(--color-on-ink); }
 .fit-sizes button[aria-pressed='true'] em { color: var(--color-good-bright); }
 
-.fit-result { display: grid; gap: 10px; padding: 16px; border-radius: 10px; background: var(--color-tarmac); }
+.fit-result { display: grid; gap: 10px; padding: 16px; border-radius: var(--radius-panel); background: var(--color-tarmac); }
 .fit-result ul { margin: 4px 0 0; padding-left: 18px; color: var(--color-ink-soft); }
 .fit-word { display: inline-block; padding: 5px 11px 3px; border-radius: 999px; font-weight: 700; }
 .fit-good-fit { background: var(--color-good-wash); color: var(--color-good-deep); }
@@ -75,7 +75,7 @@
 .fit-pick strong { font-size: 24px; }
 .fit-pick span { color: var(--color-muted); font-size: 15px; }
 .fit-viewing { color: var(--color-ink-soft); }
-.fit-numbers { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 8px 0 0; font-size: 14.5px; }
+.fit-numbers { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 8px 0 0; font-size: 14.5px; }
 .fit-numbers dt { color: var(--color-ink-soft); }
 .fit-numbers dt small { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #fff; color: var(--color-muted); font-size: 11.5px; font-weight: 500; }
 .fit-numbers dd { margin: 0; font-weight: 600; }

@@ -13,7 +13,7 @@ often on mobile data. They make an account, pick their items, and pay in cash wh
 eSewa or Khalti. There are no cards and no online card payments.
 
 One owner runs everything (products, photos, stock, orders, customers and the website's text) from one place:
-Sanity Studio, at the shop's `/studio` address.
+Sanity Studio, at the shop's `/studio` address. The shop is live at **https://nomad-nepal-store.onrender.com**.
 
 ## Who uses it
 
@@ -153,6 +153,20 @@ wallet apps.)
 
 ## What the shop does for the owner, in Studio
 
+Studio asks for two sign-ins: the owner's Sanity account, then the shop's own owner account (about once a week). It
+has three tabs, in this order: **Today**, **Items and website**, and **Orders and customers**.
+
+- **Today** (the first page): the date and a greeting, buttons to add an item and open the shop, and a **Needs you**
+  list with a count on a small red number plate for each thing waiting:
+  - new orders to confirm, and customers who asked for a new password (from the shop's server);
+  - "Orders cannot change stock right now" if Sanity refused the shop's key;
+  - sold-out items, and items running low (3 or fewer left);
+  - missing website details: eSewa or Khalti QR picture, phone, WhatsApp number, returns text, business name;
+  - quieter, in ink: items with unpublished changes, and items hidden from the shop.
+
+  Each line has the button that deals with it. When nothing is waiting it says "Nothing needs you right now". Below
+  it, a **Stock** table lists every item with its photo, section and pieces left; pressing one opens it. The page
+  refreshes when an item changes and every minute.
 - **Products and stock:** name, price, section, description, sizes, colours with their own photos, stock for every
   colour and size, "Show in the shop" and "New in". Changes appear in the shop without any code update.
 - **Website content:** the line at the very top, the front page photo, headline and button, the story, contact
@@ -170,8 +184,10 @@ wallet apps.)
   - **Delete** is only offered on cancelled orders. Delivered orders stay as sales records.
 - **Customers:** a list with search, 50 at a time with "Show more customers". Password requests come first, with a
   button to make a new password and send it on WhatsApp.
-- **Health:** the shop's speed, and a warning at the top if the connection to Sanity (where products and stock live)
-  stops working, with what to do.
+- **Health:** the shop's speed (on the Orders page once there are 20 requests to measure), and a warning if the
+  connection to Sanity (where products and stock live) stops working, with what to do. Today shows the same warning.
+- **Look:** Studio uses the shop's own colours and font (Anek Latin), its number-plate logo "NOMAD नेपाल" on the
+  sign-in screen, and the plate mark as its icon.
 
 A customer account that opens Studio's Orders tab sees "This account cannot open the admin page", with a button to
 sign in with another account.
@@ -195,9 +211,8 @@ sign in with another account.
 
 Status: **Built** = in the code and tested · **New** = built and tested on 26 or 27 December 2026 · **Planned** = agreed, not built.
 
-Built is not the same as live. The live shop runs what is on GitHub's `main` branch; the size finder, the nightly backups
-and everything marked New are on the `size-finder-and-motion` branch and go live when it is merged and pushed
-([6. Implementation plan](06-implementation-plan.md)).
+Everything marked Built or New is live: GitHub's `main` branch holds it all, and Render runs `main` at
+https://nomad-nepal-store.onrender.com since 27 December 2026 ([6. Implementation plan](06-implementation-plan.md)).
 
 ### Accounts
 
@@ -252,6 +267,7 @@ and everything marked New are on the `size-finder-and-motion` branch and go live
 | Business details | New | Registered name, address and PAN/VAT number, shown on the contact, privacy, terms and returns pages and the footer. |
 | Orders | Built | Tabs (new, to deliver, delivered, cancelled), search that ignores capitals, 30 a page, confirm, deliver, cancel, mark paid, delete (cancelled orders only). |
 | Customers | Built | List and search, 50 a page; forgotten-password requests first; make a new password and send it on WhatsApp. |
+| Today page | New | First page of Studio: what needs the owner (orders, password requests, stock, missing website details, drafts, hidden items) and every item's stock. |
 | Health | Built | Speed (P95) and a warning if the Sanity token stops working. |
 
 ### Information pages
@@ -269,7 +285,7 @@ and everything marked New are on the `size-finder-and-motion` branch and go live
 | Phones | Every page works at 320 and 375 px wide with no sideways scrolling, and no button text spills out. Touch targets are at least 42 px. |
 | Accessibility | No failures in the axe checker on any page; everything works with a keyboard; focus is always visible; the size finder and photos have text alternatives; animations stop for people who turn them off. |
 | Speed | Product browsing comes from Sanity's CDN, not our server. API P95 is shown in Studio. Animations stay smooth on a slow phone. |
-| Security | See the [security audit](review-security-audit.md). |
+| Security | No secret in any project file: keys are in the database or locked to the owner's Windows account. Passwords are hashed with Argon2id, roles are checked on the server, repeated requests are limited, and typed text is never run as a command (rechecked 30 December). See the [security audit](review-security-audit.md). |
 | Privacy | No trackers, analytics or advertising cookies. Fonts are served by the shop itself. See the [privacy policy](/privacy). |
 | Reliability | A failed update keeps the previous version running; nightly encrypted backups, restore-tested. See [Deploy and backup](deploy-and-backup.md). |
 

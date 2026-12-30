@@ -52,8 +52,10 @@ function AdminPage() {
       <main>
         {(waiting.sanityToken === 'rejected' || waiting.sanityToken === 'missing') && <p className="admin-alert" role="alert">
           <strong>{waiting.sanityToken === 'rejected' ? 'Sanity refused the shop\'s token.' : 'The shop has no Sanity token.'}</strong>{' '}
-          Customers can still browse, but orders and changes here are paused. In Sanity, open API, Tokens, add a token with
-          Editor permission, and paste it into SANITY_API_TOKEN in the Render settings. The shop restarts by itself.
+          Customers can still browse, but orders and changes here are paused. On the owner's computer, run
+          npm run sanity:token: it makes a new token and saves it in the database, and the live shop reads it from there
+          on its next try{waiting.sanityToken === 'missing' ? ' (this time, restart the shop once in Render after it)' : ''}.
+          Never paste a token into Render's settings or into a file.
         </p>}
         <Routes>
           <Route index element={<AdminOrders onHandled={countWaiting} />} />

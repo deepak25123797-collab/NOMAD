@@ -67,10 +67,13 @@ and focus goes back to the button that opened them.
 
 ```mermaid
 flowchart LR
-  studio[/studio/] -- "Sanity sign-in, then shop sign-in" --> desk[Studio]
+  studio[/studio/] -- "Sanity sign-in, then shop sign-in" --> today[Today<br/>what needs the owner, stock]
+  today -- "Open orders, Open customers" --> orders[Orders and customers tab<br/>the shop's /admin pages inside Studio]
+  today -- "Add stock, Add an item" --> products
+  today -- "Edit website content" --> content
+  today --> desk[Items and website]
   desk --> products[Products and stock]
   desk --> content[Website content and business details]
-  desk --> orders[Orders and customers tab<br/>the shop's /admin pages inside Studio]
   orders -- "Confirm, Delivered, Cancel, Mark paid,<br/>Delete (cancelled only)" --> orders
   orders -- "Make new password" --> whatsapp[Send on WhatsApp]
 ```

@@ -58,7 +58,8 @@ The minute-by-minute check (`server/stockSweeper.ts`):
 - **The owner is editing that product in the Studio during an order.** The draft's stock is changed too, so
   publishing the draft later does not undo the sale.
 - **The Sanity token is deleted or wrong.** Orders get "paused for a moment". On the owner's computer a new
-  token is made automatically (`scripts/sanity-token.ts`). On Render it must be replaced by hand.
+  token is made automatically (`scripts/sanity-token.ts`) and saved in the database. The live server reads the newest
+  one from there when Sanity refuses its token, and tries again. It is never pasted into Render's settings.
 - **The server crashes, or Sanity's answer is lost, half-way.** The order row and the stock record show what
   happened, and the check above puts it right within about 11 minutes. Stock can never be returned twice: the
   return deletes the stock record in the same transaction, and only once.

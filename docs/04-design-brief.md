@@ -3,7 +3,8 @@
 [All documentation](README.md) · Previous: [3. App flow](03-app-flow.md) · Next: [5. Backend schema](05-backend-schema.md) · Drawing: [04-design-brief.drawio](04-design-brief.drawio)
 
 How NOMAD looks and sounds, so every screen stays on brand. The values here are the ones in `src/index.css`
-and `src/App.css`; change them there, and here.
+and `src/App.css`; change them there, and here. Every token and component, with its class name and file, is listed in
+the [design system](design-system.md).
 
 ## The idea
 
@@ -42,7 +43,8 @@ button per screen at most. White on photos needs a dark gradient behind it. Ever
 
 ## Shapes and space
 
-- Corner radius 4 px (`--radius`). Dialogs 10 px. Chips and pills fully round.
+- Two corner sizes: 4 px (`--radius`) for buttons, fields, tags and photos; 10 px (`--radius-panel`) for panels and
+  dialogs. Chips, badges and pills fully round. No other corner sizes.
 - Page edges: `--gutter`, 16 px on phones up to 40 px on wide screens.
 - Buttons are at least 48 px tall, wide buttons 54 px. Icon buttons are at least 42 px square.
 - Reading pages (`.narrow`) are at most 560 px wide; policy pages 720 px.
@@ -67,7 +69,8 @@ button per screen at most. White on photos needs a dark gradient behind it. Ever
 
 ## Photos
 
-- Real photos of the real item, upright (4:5), on a plain background, the same light across a section.
+- Real photos of the real item, upright, on a plain background, the same light across a section. Every photo in the shop
+  is shown at 4:5, so keep the item clear of the edges.
 - Each colour has its own photo, so the photo always matches what arrives.
 - Every photo has a description for screen readers; purely decorative ones have none.
 - Phones download small versions (`srcset`), and photos further down the page load when scrolled to.
@@ -75,11 +78,19 @@ button per screen at most. White on photos needs a dark gradient behind it. Ever
 
 ## Motion
 
-- Short and quiet: 120 to 240 ms. Pages fade in, drawers slide in, lists stretch a little at their ends.
+- Short and quiet: most fades and slides take 120 to 260 ms, answers to a press up to about 400 ms, and only
+  press-and-hold and the heart filling take 0.9 s. Pages fade in, drawers slide in, lists stretch a little at their ends.
 - Nothing moves on its own to get attention: no pop-ups or countdowns. The one exception is the "Shop by section"
   row on the front page, which glides on every 5 seconds. It has a pause button, stops while hovered, focused or
   touched, and never moves by itself for people who turn animation off. Anything else that moves by itself needs the same.
 - People who turn animation off in their phone settings get no animation at all (`prefers-reduced-motion`).
+
+## The admin (Studio)
+
+Studio wears the same brand (`studio/theme.ts`): its greys are the shop's blue-grey, its main buttons are ink rather
+than Sanity's bright blue, its warnings are plate red, and its font is Anek Latin. The sign-in screen shows the plate
+logo; the Today page puts each count on a small number plate, red when it needs the owner and ink when it can wait.
+Red keeps the same meaning as in the shop: something needs doing or went wrong.
 
 ## Words
 
@@ -93,6 +104,10 @@ button per screen at most. White on photos needs a dark gradient behind it. Ever
 ## Every screen
 
 - Works at 375 px wide with no sideways scrolling, and with a keyboard alone.
+- With the phone keyboard open, the page shrinks above it (`interactive-widget=resizes-content` in `index.html`),
+  so the buy bar and the buttons under a form stay reachable.
+- Every button answers a press: it shrinks a little while held, and anything that waits for the server says so in
+  its label ("Placing your order…", "Saving…").
 - The first Tab lands on "Skip to content". Focus is always visible: an ink ring, or white on dark areas.
 - One `h1`, then headings in order.
 - Loading shows a skeleton; an error shows a sentence and a way out; an empty list says why and links somewhere useful.

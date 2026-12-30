@@ -3,7 +3,7 @@
 [All documentation](README.md) · Previous: [1. Product requirements](01-product-requirements.md) · Next: [3. App flow](03-app-flow.md) · Drawing: [02-technical-requirements.drawio](02-technical-requirements.drawio)
 
 What the shop is built on, the exact versions, and the rules for adding anything new, so nobody has to guess
-halfway through. Versions are the ones installed on 26 December 2026; `package-lock.json` is the source of truth.
+halfway through. Versions are the ones installed on 27 December 2026; `package-lock.json` is the source of truth.
 
 ## The parts
 
@@ -17,7 +17,8 @@ flowchart LR
   server -- "prices, stock" --> sanity[(Sanity)]
 ```
 
-One server serves the shop's pages, Studio's pages and the API from one address, so there is no CORS to manage.
+One server serves the shop's pages, Studio's pages and the API from one address, so the API needs no CORS. Only
+Sanity keeps a CORS list, for Studio: the Render address, and localhost 5173 and 3333 for work on the owner's computer.
 More in [The big picture](architecture.md).
 
 ## Stack
@@ -36,14 +37,16 @@ More in [The big picture](architecture.md).
 | Server | Express | 5.3.0 | Async errors reach the error handler without wrappers. |
 | Validation | zod | 4.6.7 | Every request body and query is parsed before use. |
 | Database | PostgreSQL on Neon | 18 | Managed, free tier, branches for testing. |
-| Database access | Prisma with `@prisma/adapter-pg` and `pg` | 7.10.1 / 8.23.1 | Typed queries and migrations. No raw SQL. |
+| Database access | Prisma with `@prisma/adapter-pg` and `pg` | 7.10.1 / 8.23.1 | Typed queries and migrations. One raw query (the admin's order search), with the typed text sent as a separate value. |
 | Sessions | jose (JWT, HS256) | 6.3.1 | Signed cookie naming a row in the `Session` table, checked against the database on every request. |
 | Passwords | @node-rs/argon2 (Argon2id) | 2.2.2 | OWASP settings. bcryptjs 3.0.3 stays only to upgrade old hashes. |
 | Security headers | helmet | 8.3.1 | Content policy, HSTS, no framing. |
 | Rate limits | express-rate-limit | 8.7.6 | In memory, so one server only. |
 | Compression | compression | 1.8.2 | Brotli or gzip. |
 | Products, stock, photos | Sanity (Content Lake, CDN, `@sanity/client`) | client 8.18.0, API `2025-02-19` | The owner edits in Studio; the shop reads from the CDN. |
-| Admin | Sanity Studio | 7.1.0 | The only admin. The shop's order and customer pages run inside its Orders tab. |
+| Admin | Sanity Studio | 7.1.0 | The only admin: Today, Items and website, and Orders and customers (the shop's own pages, inside Studio). |
+| Admin look | `@sanity/ui` `buildTheme` | 4.4 | The shop's colours and Anek Latin in Studio (`studio/theme.ts`). |
+| Settings | dotenv | 18.0.10 | Reads `.env.local`, which holds no secrets. Loaded through `server/env.ts`, which also unlocks the vault. |
 | QR codes | qrcode.react 4.2.0, jsqr 1.4.0 | | Show and read the owner's own wallet QR pictures. |
 | Hosting | Render web service, free plan, Singapore | | Zero-downtime deploys; sleeps after 15 quiet minutes. |
 | Code, checks, backups | GitHub, GitHub Actions | | CI on every push; nightly encrypted backup. |
@@ -77,6 +80,7 @@ No secret is kept in a project file. `DATABASE_URL` is locked with Windows' encr
 | `TRUST_PROXY_HOPS` | server | Proxies in front of the server; 3 on Render |
 | `NODE_ENV` | server | `production` on Render: Secure cookie, HSTS, serves the built pages |
 | `KEEP_AWAKE` | server | `true` makes the server visit itself so Render's free plan does not sleep |
+| `SANITY_TOKEN_ROTATE_MINUTES` | server, owner's computer only | How often a fresh Sanity token is made; 30 if not set, at least 5 |
 | `VITE_SANITY_PROJECT_ID`, `VITE_SANITY_DATASET` | shop | Public: which Sanity project to read |
 | `BACKUP_PASSPHRASE` | backups (GitHub secret) | Encrypts the nightly backup |
 

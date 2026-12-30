@@ -38,7 +38,7 @@ erDiagram
     datetime expiresAt "7 days"
   }
   AppSecret {
-    string name PK "AUTH_SECRET or SANITY_API_TOKEN"
+    string name PK "AUTH_SECRET, SANITY_API_TOKEN, BACKUP_PASSPHRASE"
     string value "read at start-up, left out of backups"
     datetime updatedAt
   }

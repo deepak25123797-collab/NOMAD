@@ -200,3 +200,16 @@ export function useGlide(ref: RefObject<HTMLElement | null>, selector: string, w
   // A new current item: glide to it. Before the first paint, so the new tab never shows its colours without the highlight.
   useLayoutEffect(() => { placeRef.current(true); }, [watch]);
 }
+
+/**
+ * The name that pairs a product card's photo with the first photo of its product page (View Transitions).
+ * Only the tapped card gets it, at the moment of the tap, because two photos with one name on a page stop the
+ * transition. A name must not start with a digit, hence the prefix.
+ */
+export const photoTransitionName = (slug: string) => `photo-${slug.toLowerCase().replace(/[^a-z0-9-]/g, '-')}`;
+
+/** Gives the tapped card's photo its transition name, just before the router opens the product page. */
+export function growFromCard(event: { currentTarget: Element }, slug: string) {
+  const photo = event.currentTarget.closest('.card')?.querySelector<HTMLElement>('.card-photo img:not(.card-hover)');
+  if (photo) photo.style.viewTransitionName = photoTransitionName(slug);
+}

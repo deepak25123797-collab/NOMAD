@@ -61,12 +61,12 @@ Sanity holds no customer data. Orders change only stock counts there, plus a pri
 | --- | --- | --- |
 | A customer | Their own account, addresses, bag, saved items and orders; any one order if they know its number **and** its phone number | Every query is filtered by the signed-in user's id (`server/orders.ts`, `shopper.ts`, `account.ts`); order lookups are rate-limited |
 | The owner (role `ADMIN`) | All orders and customer accounts, through Studio's Orders tab | `requireAdmin` on every `/api/admin` route. Admin accounts are made only with `npm run admin:promote` on the owner's computer. |
-| Server code | Everything in Postgres | Uses the `DATABASE_URL` login. Today that is `neondb_owner`; a least-privilege role is planned ([6. Implementation plan](06-implementation-plan.md)). |
+| Server code | The rows of every table, but not the tables themselves | Signs in as `nomad_app`, which can read and change rows only: creating, changing, emptying or dropping tables is refused. The owner login `neondb_owner` is kept only as a GitHub secret, for database updates and backups. |
 | Neon, Render | The database and the running server, as our providers | Their terms and data-processing agreements |
 | Sanity project members | Products, stock, settings: no customer data | Sanity's own roles |
 | GitHub | The encrypted backup only. The repository is public, so the backup is encrypted with `BACKUP_PASSPHRASE`, which only the owner has. | Encryption, not access control |
 | Anyone else | Nothing | Sessions are signed with `AUTH_SECRET`; other sites cannot send changes (origin check); the content policy stops injected scripts |
-| Server only | `AppSecret` (`AUTH_SECRET`, `SANITY_API_TOKEN`) | Read by the server when it starts. No API route reads or returns it, and backups leave its rows out |
+| Server only | `AppSecret` (`AUTH_SECRET`, `SANITY_API_TOKEN`, `BACKUP_PASSPHRASE`) | Read by the server when it starts. No API route reads or returns it, and backups leave its rows out |
 
 ## Rules for anyone changing the schema
 
@@ -74,6 +74,7 @@ Sanity holds no customer data. Orders change only stock counts there, plus a pri
 2. **Say how it is deleted.** Either it cascades from `User`, or "Delete my account" in `server/account.ts` handles it.
 3. **Never put customer data in Sanity.** Its CDN is public.
 4. **Never log personal data.** The request log has a fixed set of fields (`server/observability.ts`); keep it that way.
-5. **Migrations only.** Change `prisma/schema.prisma`, run `npm run db:migrate`, commit the migration. Render applies it
-   as the last build step, so a failed build never touches the database.
+5. **Migrations only.** Change `prisma/schema.prisma`, run `npm run db:migrate` on a test database, commit the
+   migration. After a push to `main`, GitHub applies it to the live database with the owner login once every check
+   has passed, so a failed check never touches the database. A new table gets `nomad_app`'s row rights by itself.
 6. **Test on a throwaway database** before the live one: a Neon branch, or a local in-memory Postgres (PGlite).

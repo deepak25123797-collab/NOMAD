@@ -6,29 +6,53 @@ What is done, what is waiting, and the order to do the rest. Steps marked **owne
 they publish something, change the live database, or are business decisions. Size: S = under an hour, M = a day,
 L = several days.
 
-## Where things stand (26 December 2026)
+## Where things stand (30 December 2026)
 
-| Where | What is in it |
-| --- | --- |
-| GitHub `main`, live on Render | Shop, accounts, orders, wallets, Studio as the admin, Argon2id, paging, skeletons, local backups, API tests |
-| Branch `size-finder-and-motion`, 3 commits, not pushed | Size finder and try-on, press-and-hold confirms, nightly encrypted backup on GitHub, CI checks before every deploy, the diagram docs; and in the third commit: security pass (patched `mysql2`, Sanity 7.1, checked database certificate, stronger passwords); privacy policy, terms, returns page; sign-up agreement boxes; download my data; delete my account; business details; self-hosted fonts; accessibility fixes; licence file; these six documents |
+Everything is on GitHub's `main` branch and live on Render at **https://nomad-nepal-store.onrender.com**: the shop,
+accounts, orders, wallets, the size finder and try-on, the policy pages, Download my data and Delete my account,
+Studio as the only admin, the nightly encrypted backup, and the checks that run before every deploy.
 
-Checked before writing this: build, typecheck, lint, the unit tests, 17 account tests on a throwaway database,
-the axe checker on every page at desktop and phone width, keyboard-only use, and `npm audit` (0 in the shop).
+Done on 27 December:
 
-## Step 1. Go live
+- **Live on Render** (Singapore, free plan), deployed only after GitHub's checks pass. Health, pages, sign-in refusals,
+  security headers and hidden files were checked on the live address.
+- **Limited database login.** The shop signs in as `nomad_app` (rows only). The owner login is only a GitHub secret.
+- **Database updates from GitHub.** The `update-live-database` job applies migrations after the checks pass, on `main` only.
+- **No secret in any file.** `AUTH_SECRET`, the Sanity token and the backup passphrase are in the `AppSecret` table;
+  `DATABASE_URL` is locked to the owner's Windows account. A scan of 701 files and 99 commits found no secret value.
+- **Sanity token every 30 minutes,** made only on the owner's computer; old ones deleted two minutes later.
+- **Rate limits checked on Render:** each visitor gets their own limit, and a faked address does not reset it.
+- **Sanity CORS** allows the Render address and the owner's local Studio.
+- **First nightly backup** ran and restored: 2 accounts, 5 orders.
+- **Studio's new look:** the shop's colours and font, the plate logo on the
+  sign-in screen, and a **Today** page with what needs the owner and every item's stock.
 
-| # | Step | Who | Size |
+Done on 30 December (not yet committed):
+
+- **Security basics rechecked:** keys only on the server, Argon2id passwords, roles checked on the server, rate limits,
+  and typed text never run as a command. All five pass; the audit's wrong "no raw SQL" line was corrected. The built
+  browser files hold no secret value.
+- **Admin warning corrected:** a refused Sanity token now tells the owner to run `npm run sanity:token`, never to
+  paste a token into Render.
+- **A threat model** ([draft](threat-model.md)) for the owner to check, and [Cloudflare's security audit](review-cloudflare-audit.md):
+  51 read-only agents, no critical or high finding, 1 medium and 13 low (steps 3.9 and 3.10).
+- **Design rules applied:** every shop photo at 4:5, two corner sizes only (`--radius`, `--radius-panel`), spacing on
+  a 2 and 4 px grid, no decorative gradient, a short press answer on every button, and the page shrinks above the
+  phone keyboard.
+- **Three transitions:** a product card's photo grows into the product page, link underlines draw themselves, and a
+  wrong sign-in shakes its message once.
+
+## Step 1. Go live (live since 27 December; three owner steps left)
+
+| # | Step | Who | Status |
 | --- | --- | --- | --- |
-| 1.1 | Review the branch (done: committed 26 December) | owner | S |
-| 1.2 | Fill in Studio → Website content: **registered business name, business address, PAN/VAT number, email, returns and exchanges**. The policy pages show these. | owner | S |
-| 1.3 | Merge the branch into `main` and push. CI runs; Render builds, applies any new migration as its last step, then switches over only if the health check passes. | owner approves the push | S |
-| 1.4 | On Render: confirm Settings → Auto-Deploy is "After CI checks pass" if the service was not made from `render.yaml`. Node 24 now comes from `package.json`. | owner | S |
-| 1.5 | Add the GitHub secrets `DATABASE_URL` and `BACKUP_PASSPHRASE`, run the backup workflow once, and keep a copy of the passphrase somewhere safe: without it the backups cannot be opened. | owner | S |
-| 1.6 | After the deploy: sign up a test account (both boxes), download its data, delete it; check two phones get separate rate limits. | owner or developer | S |
-
-The new migration (`termsAcceptedAt`, `termsVersion`) was applied to the live database on 26 December 2026, so
-sign-up and "Download my data" already work on this computer. In 1.3 Render finds nothing left to apply.
+| 1.1 | Review and merge the branch into `main` | owner | Done |
+| 1.2 | Fill in Studio → Website content: **registered business name, business address, PAN/VAT number, email, returns and exchanges, eSewa and Khalti QR pictures**. Today lists whichever are missing. | owner | Waiting |
+| 1.3 | Push `main`; checks, database update, Render deploy | owner approves the push | Done |
+| 1.4 | Render made from `render.yaml`, Auto-Deploy after checks pass | owner | Done |
+| 1.5 | GitHub secrets `DATABASE_URL` (owner login) and `BACKUP_PASSPHRASE`; first backup run; passphrase kept safe | owner | Done; keep the passphrase in a password manager |
+| 1.6 | On the live site: sign up a test account (both boxes), place and cancel a test order, download its data, delete it | owner, or a developer with approval | Waiting |
+| 1.7 | Add stock and photos for every item in Studio | owner | Waiting |
 
 ## Step 2. Owner decisions
 
@@ -46,11 +70,16 @@ From the [security audit](review-security-audit.md):
 
 | # | Step | Who | Size |
 | --- | --- | --- | --- |
-| 3.1 | A database role for the server that can only read and write the shop's tables; migrations keep the owner role | owner approves (live database) | M |
+| 3.1 | ~~A database role for the server that can only read and write the shop's tables~~ Done 27 Dec: `nomad_app`; migrations use the owner login from GitHub | owner approves (live database) | M |
 | 3.2 | ~~Cancel sessions on sign-out~~ Done 27 Dec: a `Session` table, checked on every request | developer, migration | M |
-| 3.3 | Point `npm run test:api` at a Neon branch, so tests never touch live data | developer | S |
+| 3.3 | Point `npm run test:api` at a Neon branch by default, so tests on the owner's computer never touch live data (CI already uses its own empty database) | developer | S |
 | 3.4 | Prisma 8 and Helmet 9, together, with a full test run | developer | M |
 | 3.5 | Accept Neon's, Render's and Sanity's data-processing terms in their dashboards, and keep a copy | owner | S |
+| 3.6 | Make the server refuse other requests from a session whose password the owner made, until it is replaced (today only the shop's pages ask for it) | developer | S |
+| 3.7 | Check in Studio too that social links start with `https://` (today only the admin API checks) | developer | S |
+| 3.8 | A content policy for `/studio`, as strict as Sanity Studio allows | developer | S |
+| 3.9 | Fix the [Cloudflare audit](review-cloudflare-audit.md) findings: first the medium one (an old password coming back during a reset, with finding 13), then the backup ages (3, 4) and the privacy promise for the forgotten-password time, then the rest | developer | M |
+| 3.10 | Check the four facts in the Cloudflare audit: Render proxy count, `channel_binding=require` in the GitHub secret, approval for outside pull requests, Sanity CORS | owner | S |
 
 ## Step 4. Product gaps
 
@@ -72,9 +101,10 @@ no motion for people who turn it off. Size: M.
 
 ## Every change: done means
 
-- [ ] `npm run lint`, `npm run build`, `npm run test:passwords`, `npm run test:fit` pass
+- [ ] `npm run lint`, `npm run build`, `npm run studio:build`, `npm run test:passwords`, `npm run test:fit` pass
 - [ ] Database changes tested on a throwaway database first, as a migration
 - [ ] The axe checker finds nothing at 1280 px and 375 px; the page works with a keyboard alone
 - [ ] New personal data is in [5. Backend schema](05-backend-schema.md) and the privacy policy
 - [ ] A new package or outside service is checked against the rules in [2. Technical requirements](02-technical-requirements.md)
+- [ ] No secret in any file or commit ([Guide for AI coding agents](ai-agents.md) has the full rules)
 - [ ] The flow page and these documents still match the code

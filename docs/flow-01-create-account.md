@@ -24,9 +24,7 @@ sequenceDiagram
 ```
 
 **Where it can break:**
-- **Two people register the same username at the same moment**, even as "Maya" and "maya". Both pass the "is it
-  taken" check, but the database's unique index on the small-letter username refuses the second one, and the
-  server answers 409 instead of crashing.
-- **Finding out which emails have accounts.** The answer for a taken email does not say outright that an account
-  exists, but someone trying many emails could still tell. Only a sign-up link sent by email would hide that;
-  until then the limit of 20 sign-ups per 15 minutes per connection makes it slow.
+- **Two people register the same username at once**, even as "Maya" and "maya". The database's unique index on
+  the small-letter username refuses the second one, and the server answers 409 instead of crashing.
+- **Finding out which emails have accounts.** Someone trying many emails could still tell which are taken. A
+  sign-up link sent by email would hide that; until then, 20 sign-ups per 15 minutes per connection makes it slow.

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { LeaveIcon } from '@sanity/icons/Leave';
 import { Box, Button, Card, Flex, Heading, Spinner, Stack, Text, TextInput } from '@sanity/ui';
 import type { LayoutProps, NavbarProps } from 'sanity';
+import { PlateLogo } from './Brand';
 
 type ShopUser = { name: string; username: string; role: 'ADMIN' | 'CUSTOMER' };
 type State = { kind: 'checking' } | { kind: 'signedOut' } | { kind: 'customer'; user: ShopUser } | { kind: 'admin'; user: ShopUser } | { kind: 'offline' };
@@ -99,15 +100,17 @@ export function ShopSignIn(props: LayoutProps) {
   }
 
   return (
-    <Flex align="center" justify="center" style={{ minHeight: '100%' }} padding={4}>
-      <Card padding={5} radius={3} shadow={1} style={{ width: '100%', maxWidth: 420 }}>
+    <Card tone="transparent" style={{ height: '100%', overflow: 'auto' }}>
+    <Flex align="center" justify="center" direction="column" gap={5} style={{ minHeight: '100%' }} padding={4}>
+      <PlateLogo size={22} />
+      <Card padding={[4, 5]} radius={3} border style={{ width: '100%', maxWidth: 400 }}>
         {state.kind === 'checking'
           ? <Flex justify="center"><Spinner muted /></Flex>
           : (
             <Stack gap={5}>
               <Stack gap={3}>
-                <Heading as="h1" size={3}>NOMAD admin</Heading>
-                <Text muted>Sign in with the shop owner's account to manage items, website, orders and customers.</Text>
+                <Heading as="h1" size={3}>Shop admin</Heading>
+                <Text muted>Sign in with the shop owner's account. Items, website texts, orders and customers are all here.</Text>
               </Stack>
               {state.kind === 'offline' && <Card tone="caution" padding={3} radius={2}><Text size={1}>The shop is not answering. On a computer, start everything with: npm run dev:all</Text></Card>}
               {state.kind === 'customer' && <Card tone="caution" padding={3} radius={2}><Text size={1}>You are signed in as <strong>{state.user.username}</strong>, a customer account. Sign in with the shop owner's account.</Text></Card>}
@@ -128,6 +131,8 @@ export function ShopSignIn(props: LayoutProps) {
             </Stack>
           )}
       </Card>
+      <Text size={1} muted>Only the shop owner's account can open this page.</Text>
     </Flex>
+    </Card>
   );
 }

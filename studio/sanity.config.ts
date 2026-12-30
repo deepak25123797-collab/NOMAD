@@ -1,15 +1,19 @@
 import { AddIcon } from '@sanity/icons/Add';
 import { BasketIcon } from '@sanity/icons/Basket';
+import { HomeIcon } from '@sanity/icons/Home';
 import { map } from 'rxjs';
 import { defineConfig } from 'sanity';
 import { structureTool } from 'sanity/structure';
 import { ALL_PRODUCTS, API_VERSION, categoriesQuery, categoryId, namesOf } from './categories';
 import type { StoredCategories } from './categories';
+import { PlateMark } from './components/Brand';
 import { CategoryManager } from './components/CategoryManager';
 import { ShopAdmin } from './components/ShopAdmin';
 import { ShopNavbar, ShopSignIn } from './components/ShopSignIn';
+import { Today } from './components/Today';
 import { product, productColorVariant, productStockLevel } from './schemas/product';
 import { siteSettings } from './schemas/siteSettings';
+import { shopTheme } from './theme';
 
 const productGroups: Record<string, string> = {
   'T-Shirts': 'Upper-body clothing',
@@ -24,13 +28,20 @@ const productGroups: Record<string, string> = {
 
 export default defineConfig({
   name: 'nomad-studio',
-  title: 'NOMAD Clothing',
+  title: 'NOMAD नेपाल',
+  icon: PlateMark,
+  theme: shopTheme,
   basePath: '/studio',
   projectId: 'mivmcb1n',
   dataset: 'production',
   // The shop owner signs in here first. Studio is then the one place for items, website, orders and customers.
   studio: { components: { layout: ShopSignIn, navbar: ShopNavbar } },
-  tools: (existing) => [...existing, { name: 'orders', title: 'Orders and customers', icon: BasketIcon, component: ShopAdmin }],
+  // Today first: it is where the owner lands, with what needs doing and every item's stock.
+  tools: (existing) => [
+    { name: 'today', title: 'Today', icon: HomeIcon, component: Today },
+    ...existing,
+    { name: 'orders', title: 'Orders and customers', icon: BasketIcon, component: ShopAdmin }
+  ],
   plugins: [structureTool({
     title: 'Items and website',
     structure: (S, { documentStore }) => S.list()

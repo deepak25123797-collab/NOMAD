@@ -14,15 +14,19 @@ type PhotoProps = {
   focus?: string;
   className?: string;
   eager?: boolean;
+  /** Pairs this photo with a photo on the next page, so the browser can grow one into the other. */
+  transitionName?: string;
 };
 
-function Photo({ src, alt, sizes, focus, className, eager = false }: PhotoProps) {
+function Photo({ src, alt, sizes, focus, className, eager = false, transitionName }: PhotoProps) {
   // Until the file arrives the photo is see-through over the shimmering grey, then it fades in where the grey was.
   const [arrived, setArrived] = useState('');
   if (!src) return alt
     ? <span className={`photo-missing ${className ?? ''}`} role="img" aria-label={alt} />
     : <span className={`photo-missing ${className ?? ''}`} aria-hidden="true" />;
-  const style: CSSProperties | undefined = focus ? { objectPosition: focus } : undefined;
+  const style: CSSProperties | undefined = focus || transitionName
+    ? { ...(focus && { objectPosition: focus }), ...(transitionName && { viewTransitionName: transitionName }) }
+    : undefined;
   return (
     <img
       src={resized(src, 720)}

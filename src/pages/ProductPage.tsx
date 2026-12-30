@@ -9,7 +9,7 @@ import { firstColour, isSoldOut, ONE_SIZE, optionLabel, stockOf } from '../data'
 import type { Product, ProductGroup } from '../data';
 import { garmentKind, hasChart, recommend } from '../lib/fit';
 import { bodyFrom, useFitProfile } from '../lib/fitProfile';
-import { useElastic } from '../lib/motion';
+import { photoTransitionName, useElastic } from '../lib/motion';
 import { FREE_DELIVERY_FROM, formatNpr, OUTSIDE_DELIVERY, VALLEY_DELIVERY } from '../lib/pricing';
 import { sectionSlug } from '../lib/sections';
 import { whatsappLink } from '../sanity/settings';
@@ -94,7 +94,7 @@ function ProductDetails({ product }: { product: Product }) {
       <meta name="description" content={product.story} />
       <div className="product">
         <div className={`product-photos${photos.length > 1 ? ' product-photos-many' : ''}`} ref={photoStrip}>
-          {photos.map((photo, index) => <Photo key={photo} src={photo} alt={index === 0 ? product.name : ''} focus={photo === product.image ? product.focus : undefined} sizes="(max-width: 900px) 100vw, 55vw" eager={index === 0} />)}
+          {photos.map((photo, index) => <Photo key={photo} src={photo} alt={index === 0 ? product.name : ''} focus={photo === product.image ? product.focus : undefined} sizes="(max-width: 900px) 100vw, 55vw" eager={index === 0} transitionName={index === 0 ? photoTransitionName(product.slug) : undefined} />)}
         </div>
         <div className="product-info">
           <nav className="crumbs" aria-label="Where you are">

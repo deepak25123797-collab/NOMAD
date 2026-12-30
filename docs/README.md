@@ -1,6 +1,6 @@
 # NOMAD Nepal documentation
 
-How the shop works, drawn from the code as it is now. GitHub shows the diagrams as pictures. In VS Code, open
+How the shop works, drawn from the code as it is now. The shop is live at https://nomad-nepal-store.onrender.com. GitHub shows the diagrams as pictures. In VS Code, open
 the Markdown preview (a Mermaid extension may be needed).
 
 Each flow shows who talks to whom when someone presses a button: the browser, the server (`server/`), the
@@ -8,7 +8,7 @@ database (Postgres on Neon) and Sanity (products, stock, photos, settings). Unde
 break"** says what happens when something goes wrong. It should be the first thing to check in a meeting.
 
 ## For the head
-- [website-overview-for-the-head.pdf](website-overview-for-the-head.pdf): all the documentation in one PDF, 56 pages: a one-page summary for the head, then the six documents, the system, the nine flows and the reviews, each with its drawing
+- [website-overview-for-the-head.pdf](website-overview-for-the-head.pdf): all the documentation in one PDF, 79 pages, rebuilt on 30 December 2026: a one-page summary for the head, then the six documents, the system and design system, the nine flows, the agents guide, the three reviews (including the Cloudflare audit) and the threat model, each with its drawing
 
 ## Drawings (draw.io)
 Every diagram here also comes as a draw.io file with the same name as its page, so it can be moved around, changed and
@@ -29,7 +29,8 @@ end of a flow. In the flows, each column is who does the step and the numbers gi
 1. [Product requirements](01-product-requirements.md): what the shop does, feature by feature
 2. [Technical requirements](02-technical-requirements.md): the tools and versions it is built on, and the rules for adding more
 3. [App flow](03-app-flow.md): which page comes next when someone clicks
-4. [Design brief](04-design-brief.md): colours, fonts, components and words, so every screen stays on brand
+4. [Design brief](04-design-brief.md): colours, fonts, components and words, so every screen stays on brand.
+   Every token and component with its file: [Design system](design-system.md)
 5. [Backend schema](05-backend-schema.md): where customer data lives, who can see it, how long it is kept
 6. [Implementation plan](06-implementation-plan.md): what is done, what is waiting, what comes next
 
@@ -38,9 +39,11 @@ The shop's own policy pages, open to everyone: `/privacy`, `/terms`, `/returns`.
 
 ## How we work
 - [Design first, code last](process-design-first.md): diagrams, flows and design meetings before code
+- [Guide for AI coding agents](ai-agents.md): the repo map, commands and the rules no change may break
 
 ## Architecture
-- [The big picture](architecture.md)
+- [The big picture](architecture.md): the parts, where each runs, keys and logins, how stock stays right
+- [Design system](design-system.md): colours, type, space, components and motion, for the shop and Studio
 
 ## Database
 - [Tables and how they connect](database.md)
@@ -62,4 +65,8 @@ The shop's own policy pages, open to everyone: `/privacy`, `/terms`, `/returns`.
 
 ## Review
 - [Gaps found while drawing the flows](review-gaps-found.md)
-- [Security audit, 26 December 2026](review-security-audit.md)
+- [Security audit, 26, 27 and 30 December 2026](review-security-audit.md)
+- [Cloudflare security audit, 30 December 2026](review-cloudflare-audit.md): 51 read-only agents; no critical or high
+  finding, 1 medium, 13 low, each with its fix
+- [Threat model](threat-model.md) (draft of 30 December 2026, for the owner to check): who could attack the shop,
+  what must never happen, and which code enforces each rule

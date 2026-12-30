@@ -79,6 +79,8 @@ function LoginPage() {
   const [registering, setRegistering] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [problem, setProblem] = useState('');
+  // Counts wrong tries, so the message is drawn again and shakes again even when its words are the same.
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
@@ -93,6 +95,7 @@ function LoginPage() {
     const password = String(form.get('password') ?? '');
     if (registering && password !== String(form.get('confirmPassword'))) {
       setProblem('The two passwords are different.');
+      setTries((count) => count + 1);
       return;
     }
     setBusy(true);
@@ -105,6 +108,7 @@ function LoginPage() {
       setUser(result.user);
     } catch (error) {
       setProblem(errorMessage(error));
+      setTries((count) => count + 1);
       setBusy(false);
     }
   };
@@ -139,7 +143,7 @@ function LoginPage() {
             <label className="check check-top"><input type="checkbox" name="confirmedAge" required />
               <span>I am 18 or older, or my parent or guardian agrees to me making an account.</span></label>
           </>}
-          {problem && <p className="error" role="alert">{problem}</p>}
+          {problem && <p className="error" role="alert" key={tries}>{problem}</p>}
           <button type="submit" className="button button-dark" disabled={busy}>{busy ? 'One moment…' : registering ? 'Create account' : 'Sign in'}</button>
           {!registering && <button type="button" className="text-button" onClick={() => setForgot(true)}>Forgot your password?</button>}
         </form>

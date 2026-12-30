@@ -35,6 +35,8 @@
 :root {
   --gutter: clamp(16px, 3vw, 40px);
   --radius: 4px;
+  /* Two corner sizes only: --radius for buttons, fields, tags and photos; --radius-panel for panels and dialogs. */
+  --radius-panel: 10px;
   color-scheme: light;
   color: var(--color-ink);
   background: #fff;
@@ -60,13 +62,13 @@ h2 { font-size: clamp(22px, 2.2vw, 28px); }
 .plate-logo b { font-weight: 800; }
 .plate-logo i { font-style: normal; }
 
-.tag { display: inline-block; padding: 5px 9px 3px; border-radius: 5px; font-size: 14px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
+.tag { display: inline-block; padding: 5px 9px 3px; border-radius: var(--radius); font-size: 14px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
 .tag-pending { box-shadow: inset 0 0 0 1.5px var(--color-plate); color: var(--color-plate); }
 .tag-confirmed, .tag-shipped { background: var(--color-ink); color: #fff; }
 .tag-delivered { background: var(--color-delivered); color: #fff; }
 .tag-cancelled { background: var(--color-chip); color: var(--color-muted); }
 
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 20px 5px; border-radius: var(--radius); font-weight: 600; text-align: center; white-space: nowrap; transition: background-color .12s; }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 20px 5px; border-radius: var(--radius); font-weight: 600; text-align: center; white-space: nowrap; transition: background-color .12s, scale .12s; }
 .button-red { background: var(--color-plate); color: #fff; }
 .button-red:hover { background: var(--color-plate-dark); }
 .button-dark { background: var(--color-ink); color: #fff; }
@@ -79,8 +81,13 @@ h2 { font-size: clamp(22px, 2.2vw, 28px); }
 .button:disabled { opacity: .55; }
 .text-button { text-decoration: underline; text-underline-offset: 3px; }
 .text-button:hover { color: var(--color-plate); }
+/* Pressing answers at once: a control sinks a little while it is held, so a tap is never in doubt. */
+.icon-button, .card-button, .slider-buttons button, .stepper button, .sizes button, .swatches button { transition: scale .12s; }
+.button:active:not(:disabled) { scale: .98; }
+.icon-button:active, .card-button:active, .slider-buttons button:active, .swatches button:active,
+.stepper button:active:not(:disabled), .sizes button:active:not(:disabled) { scale: .92; }
 
-.field { display: grid; align-content: start; gap: 5px; }
+.field { display: grid; align-content: start; gap: 6px; }
 .field > span, .field > label { font-weight: 500; font-size: 16px; }
 .field small { color: var(--color-muted); }
 .field em { color: var(--color-plate); font-style: normal; font-size: 15px; }
@@ -88,7 +95,7 @@ input:not([type='checkbox'], [type='radio'], [type='color'], [type='file']), sel
 textarea { line-height: 1.45; }
 [aria-invalid='true'] { border-color: var(--color-plate) !important; box-shadow: 0 0 0 1px var(--color-plate); }
 input[type='checkbox'], input[type='radio'] { width: 19px; height: 19px; flex: none; accent-color: var(--color-ink); }
-.check { display: flex; align-items: center; gap: 9px; }
+.check { display: flex; align-items: center; gap: 8px; }
 .check-top { align-items: flex-start; }
 .check-top input { flex: none; width: 20px; height: 20px; margin-top: 2px; }
 .check-top a { text-decoration: underline; text-underline-offset: 3px; }
@@ -103,7 +110,7 @@ input[type='checkbox'], input[type='radio'] { width: 19px; height: 19px; flex: n
 .password-visibility-toggle svg { width: 20px; }
 
 .photo-missing { display: block; background: var(--color-tarmac); }
-.confirm { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 26px; border-radius: 10px; box-shadow: var(--shadow-dialog); }
+.confirm { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 26px; border-radius: var(--radius-panel); box-shadow: var(--shadow-dialog); }
 .confirm::backdrop { background: rgb(22 24 26 / .55); }
 .confirm p { margin-top: 10px; }
 .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
