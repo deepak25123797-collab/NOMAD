@@ -1,5 +1,6 @@
 import { verifiedDatabaseUrl } from './env.js';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -55,7 +56,7 @@ app.use(requestLog());
 // Text answers (pages, scripts, styles, JSON) are sent compressed: Brotli when the browser accepts it, else gzip.
 app.use(compression({ threshold: 1024 }));
 // Standard browser protections: no framing (clickjacking), no MIME sniffing, HTTPS only, and a content policy that
-// lets the shop load scripts only from itself, so injected script cannot run. Studio is Sanity's own app and keeps its defaults.
+// lets the shop load scripts only from itself, so injected script cannot run. Studio gets its own policy below.
 const shopHeaders = helmet({
   contentSecurityPolicy: {
     directives: {
@@ -76,7 +77,39 @@ const shopHeaders = helmet({
   },
   strictTransportSecurity: process.env.NODE_ENV === 'production' ? { maxAge: 31536000 } : false
 });
-const studioHeaders = helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false });
+// Studio's page has two small scripts of its own written into it. Only those two may run inline, named by their
+// fingerprint, which changes with each Studio build; anything injected later has a different one and is refused.
+function studioInlineScripts(): string[] {
+  try {
+    const page = readFileSync(path.join(studioDist, 'index.html'), 'utf8');
+    return [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
+  } catch {
+    return [];
+  }
+}
+const studioHeaders = helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      // Studio's own files, the two scripts above, and Sanity's loader (core.sanity-cdn.com).
+      scriptSrc: ["'self'", ...studioInlineScripts(), 'https://core.sanity-cdn.com'],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      fontSrc: ["'self'", 'data:', 'https://*.sanity.io', 'https://*.sanity-cdn.com'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+      connectSrc: ["'self'", 'https://*.sanity.io', 'wss://*.sanity.io', 'https://*.sanity-cdn.com'],
+      workerSrc: ["'self'", 'blob:'],
+      // The Orders tab shows the shop's /admin page in a frame.
+      frameSrc: ["'self'"],
+      frameAncestors: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null
+    }
+  },
+  crossOriginEmbedderPolicy: false,
+  strictTransportSecurity: process.env.NODE_ENV === 'production' ? { maxAge: 31536000 } : false
+});
 app.use((request, response, next) => (/^\/(studio|static)(\/|$)/.test(request.path) ? studioHeaders : shopHeaders)(request, response, next));
 // Search engines must not list the admin or the API. This hides them from search results only: what keeps them
 // safe is the sign-in check on every admin request (requireAdmin).
@@ -342,7 +375,15 @@ app.post('/api/auth/login', authLimiter, accountLoginLimiter, async (request, re
   // They remembered it after all, so the owner has nothing left to do about a forgotten password either.
   const passwordHash = check.upgrade ?? found.passwordHash;
   if (check.upgrade || found.passwordResetAskedAt) {
-    await prisma.user.update({ where: { id: found.id }, data: { passwordHash, passwordResetAskedAt: null }, select: { id: true } });
+    // Only if the password is still the one just checked: the owner may have set a new one a moment ago.
+    const { count } = await prisma.user.updateMany({
+      where: { id: found.id, passwordHash: found.passwordHash },
+      data: { ...(check.upgrade ? { passwordHash: check.upgrade } : {}), passwordResetAskedAt: null }
+    });
+    if (count === 0) {
+      response.status(401).json({ error: 'Wrong username or password.' });
+      return;
+    }
   }
   setSessionCookie(response, await createSession({ id: found.id, passwordHash }));
   const { passwordHash: _secret, passwordResetAskedAt: _asked, ...user } = found;
@@ -397,11 +438,17 @@ app.put('/api/auth/profile', authLimiter, async (request, response) => {
   }
   const passwordHash = newPassword ? await hashPassword(newPassword) : current.passwordHash;
   try {
-    const user = await prisma.user.update({
-      where: { id: session.id },
-      data: { ...details, usernameKey: usernameKey(details.username), passwordHash, ...(newPassword ? { mustChangePassword: false } : {}) },
-      select: accountFields
+    // Saved only if the password is still the one just checked, so a password the owner set a moment ago
+    // is never replaced by the old one. The password is written only when a new one is given.
+    const { count } = await prisma.user.updateMany({
+      where: { id: session.id, passwordHash: current.passwordHash },
+      data: { ...details, usernameKey: usernameKey(details.username), ...(newPassword ? { passwordHash, mustChangePassword: false } : {}) }
     });
+    if (count === 0) {
+      response.status(409).json({ error: 'Your password was changed a moment ago. Sign in again, then save your details.' });
+      return;
+    }
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: session.id }, select: accountFields });
     // A new password signs out every other device. This one gets a fresh session.
     if (newPassword) await prisma.session.deleteMany({ where: { userId: user.id } });
     setSessionCookie(response, await createSession({ id: user.id, passwordHash }));
@@ -417,6 +464,19 @@ app.post('/api/auth/logout', async (request, response) => {
   if (payload?.jti) await prisma.session.deleteMany({ where: { id: payload.jti } });
   clearSessionCookie(response);
   response.status(204).end();
+});
+
+/**
+ * A password the owner made (and sent over WhatsApp) only opens the account page until the customer chooses
+ * their own. The shop's pages send them there too; this makes the server hold to it as well. The sign-in,
+ * profile and sign-out routes above stay open.
+ */
+app.use('/api', async (request, response, next) => {
+  if ((await getSession(request))?.mustChangePassword) {
+    response.status(403).json({ error: 'Choose a new password of your own first, on your account page.' });
+    return;
+  }
+  next();
 });
 
 app.use('/api/shopper', shopperRouter({ prisma, getSession }));

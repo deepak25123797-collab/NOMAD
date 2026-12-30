@@ -41,6 +41,10 @@ Done on 30 December (not yet committed):
   phone keyboard.
 - **Three transitions:** a product card's photo grows into the product page, link underlines draw themselves, and a
   wrong sign-in shakes its message once.
+- **Security fixes (steps 3.6 to 3.8, and audit findings 1 and 13):** a password is saved only if it is unchanged
+  since it was checked, so a reset can no longer be undone by a profile save or a sign-in at the same moment; the
+  server, not only the shop's pages, holds an owner-made password to the account page; Studio and the shop accept
+  only `https://` social links; Studio has its own content policy.
 
 ## Step 1. Go live (live since 27 December; three owner steps left)
 
@@ -75,10 +79,10 @@ From the [security audit](review-security-audit.md):
 | 3.3 | Point `npm run test:api` at a Neon branch by default, so tests on the owner's computer never touch live data (CI already uses its own empty database) | developer | S |
 | 3.4 | Prisma 8 and Helmet 9, together, with a full test run | developer | M |
 | 3.5 | Accept Neon's, Render's and Sanity's data-processing terms in their dashboards, and keep a copy | owner | S |
-| 3.6 | Make the server refuse other requests from a session whose password the owner made, until it is replaced (today only the shop's pages ask for it) | developer | S |
-| 3.7 | Check in Studio too that social links start with `https://` (today only the admin API checks) | developer | S |
-| 3.8 | A content policy for `/studio`, as strict as Sanity Studio allows | developer | S |
-| 3.9 | Fix the [Cloudflare audit](review-cloudflare-audit.md) findings: first the medium one (an old password coming back during a reset, with finding 13), then the backup ages (3, 4) and the privacy promise for the forgotten-password time, then the rest | developer | M |
+| 3.6 | ~~Make the server refuse other requests from a session whose password the owner made, until it is replaced~~ Done 30 Dec | developer | S |
+| 3.7 | ~~Check in Studio too that social links start with `https://`~~ Done 30 Dec | developer | S |
+| 3.8 | ~~A content policy for `/studio`, as strict as Sanity Studio allows~~ Done 30 Dec | developer | S |
+| 3.9 | Fix the [Cloudflare audit](review-cloudflare-audit.md) findings: the medium one and finding 13 are done; next the backup ages (3, 4) and the privacy promise for the forgotten-password time, then the rest | developer | M |
 | 3.10 | Check the four facts in the Cloudflare audit: Render proxy count, `channel_binding=require` in the GitHub secret, approval for outside pull requests, Sanity CORS | owner | S |
 
 ## Step 4. Product gaps

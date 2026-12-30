@@ -28,7 +28,7 @@ first: a stolen password, a poisoned package, a setting that is not known yet, o
 
 | # | Severity | What | Fix |
 | --- | --- | --- | --- |
-| 1 | Medium | Saving the profile at the same moment as a password reset can bring the old password back. It needs someone who already has the old password | Write the password only when a new one is given, and only if it is unchanged since it was checked |
+| 1 | Medium | Saving the profile at the same moment as a password reset can bring the old password back. It needs someone who already has the old password | Write the password only when a new one is given, and only if it is unchanged since it was checked. **Done 30 Dec** |
 | 2 | Low, if a package is poisoned | The owner database login is visible to the package install step of the live-database job | Give the login only to the two steps that need it; install without package scripts |
 | 3 | Low | Local backups are removed by count (14 kept), not by age, so deleted customers can stay longer than the privacy page promises | Also delete backups older than 14 days |
 | 4 | Low | Backups downloaded from GitHub (`.dump`) are never deleted | Delete them after the same time, or ask the owner to |
@@ -40,7 +40,7 @@ first: a stolen password, a poisoned package, a setting that is not known yet, o
 | 10 | Low | When a sign-in expires without signing out, recent order numbers and phones stay in that browser | Clear them when the server says the session has ended |
 | 11 | Low, depending on a setting | The nightly backup's database connection does not check the server's certificate | Ask for `verify-full` in the backup job |
 | 12 | Low | The backup download tool could pick a run from another branch; it would only stop with an error | Take only scheduled or manual runs on `main` |
-| 13 | Low | Signing in at the same moment as a reset can also bring the old password back | Same fix as 1 |
+| 13 | Low | Signing in at the same moment as a reset can also bring the old password back | Same fix as 1. **Done 30 Dec** |
 | 14 | Low | The per-connection sign-in limit can be stretched by mixing in sign-ins to one's own account | The per-account limit still holds; tighten when 5 and 6 are fixed |
 
 Two more are weaknesses that need another defect before they matter: making an account the admin trusts an email

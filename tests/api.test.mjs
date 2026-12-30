@@ -186,6 +186,9 @@ describe('owner tools', () => {
     assert.equal(login.json.user.mustChangePassword, true);
     const details = { name: account.name, username: account.username, email: account.email, phone: account.phone, currentPassword: json.password };
     assert.equal((await call('PUT', '/auth/profile', details)).status, 400);
+    // Until then the server opens nothing else, not only the shop's pages.
+    assert.equal((await call('GET', '/orders')).status, 403);
+    assert.equal((await call('GET', '/shopper')).status, 403);
     account.password = 'QaApiChanged2026x';
     const changed = await call('PUT', '/auth/profile', { ...details, newPassword: account.password });
     assert.equal(changed.status, 200, JSON.stringify(changed.json));

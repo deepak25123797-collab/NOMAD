@@ -1,7 +1,10 @@
-import { defineField, defineType } from 'sanity';
+import { defineField, defineType, type UrlRule } from 'sanity';
 import { EsewaQrInput, KhaltiQrInput } from '../components/QrInput';
 
 // The same fields as Admin > Website. Adding one? See "Add a website text" in the README.
+/** Social links open from the shop's footer, so only a web address may go there: never javascript: or similar. */
+const httpsOnly = (rule: UrlRule) => rule.uri({ scheme: ['https'] });
+
 export const siteSettings = defineType({
   name: 'siteSettings',
   title: 'Website content',
@@ -23,9 +26,9 @@ export const siteSettings = defineType({
     defineField({ name: 'contactPhone', title: 'Phone', type: 'string', validation: (rule) => rule.max(30) }),
     defineField({ name: 'whatsappNumber', title: 'WhatsApp number', type: 'string', validation: (rule) => rule.max(30) }),
     defineField({ name: 'contactEmail', title: 'Email', type: 'string', validation: (rule) => rule.max(120) }),
-    defineField({ name: 'instagramUrl', title: 'Instagram link', type: 'url' }),
-    defineField({ name: 'facebookUrl', title: 'Facebook link', type: 'url' }),
-    defineField({ name: 'tiktokUrl', title: 'TikTok link', type: 'url' }),
+    defineField({ name: 'instagramUrl', title: 'Instagram link', type: 'url', validation: httpsOnly }),
+    defineField({ name: 'facebookUrl', title: 'Facebook link', type: 'url', validation: httpsOnly }),
+    defineField({ name: 'tiktokUrl', title: 'TikTok link', type: 'url', validation: httpsOnly }),
     defineField({ name: 'returnsPolicy', title: 'Returns and exchanges', type: 'text', rows: 5, description: 'Shown on the Returns and refunds page and the Delivery page. Say how many days people have to return or exchange, what condition items must be in, who pays the return delivery, and how and when refunds are paid.', validation: (rule) => rule.max(2000) }),
     defineField({ name: 'businessName', title: 'Registered business name', type: 'string', description: 'The name the business is registered under. Shown on the contact, privacy, terms and returns pages.', validation: (rule) => rule.max(120) }),
     defineField({ name: 'businessAddress', title: 'Business address', type: 'text', rows: 3, description: 'Where customers and officials can reach the business by post.', validation: (rule) => rule.max(300) }),

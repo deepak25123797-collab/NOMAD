@@ -124,13 +124,15 @@ function AccountPage() {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [problem, setProblem] = useState('');
   const userId = user?.id;
+  // The server opens nothing else until a password the owner made is replaced.
+  const mustChange = Boolean(user?.mustChangePassword);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || mustChange) return;
     api<{ orders: Order[] }>('GET', '/orders')
       .then((result) => setOrders(result.orders))
       .catch((error: unknown) => setProblem(errorMessage(error)));
-  }, [userId]);
+  }, [userId, mustChange]);
 
   if (!user) return null;
 
@@ -148,6 +150,7 @@ function AccountPage() {
       <div className="order-columns">
         <section>
           <h2>Your orders</h2>
+          {mustChange && <p className="muted">Your orders show here once you have chosen your own password.</p>}
           {orders?.length === 0 && <p>No orders yet. <Link to="/shop">Go to the shop</Link></p>}
           <ul className="order-list">
             {orders?.map((order) => (
@@ -165,7 +168,7 @@ function AccountPage() {
         </section>
         <section><h2>Your details</h2><DetailsForm user={user} /></section>
       </div>
-      <YourData user={user} />
+      {!mustChange && <YourData user={user} />}
     </div>
   );
 }

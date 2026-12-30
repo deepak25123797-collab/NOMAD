@@ -35,7 +35,7 @@ Nothing had to change. The checklist below has the detail.
 | Prompt (LLM) injection | Not used, 30 Dec | The shop has no AI chat or AI model. If one is ever added, treat what the customer types as data, never as instructions, and give the model no admin powers. |
 | Passwords hashed | Pass | Argon2id, OWASP settings. One old bcrypt hash is left and is upgraded at that person's next sign-in. |
 | Weak and common passwords refused | Fixed today | A common word with numbers added ("Password123", "Nepal2025") and the person's own name, username or email are refused. Tests: `npm run test:passwords`. |
-| XSS | Pass | React escapes all text, nothing uses `dangerouslySetInnerHTML`, the content policy allows scripts only from the shop, and social links saved through the shop's admin API must start with `https://`. Corrected 30 Dec: links typed straight into Studio are not checked, and Studio itself has no content policy (see the threat model). |
+| XSS | Pass | React escapes all text, nothing uses `dangerouslySetInnerHTML`, the content policy allows scripts only from the shop, and social links saved through the shop's admin API must start with `https://`. Corrected 30 Dec: links typed straight into Studio were not checked, and Studio had no content policy. Both fixed the same day: Studio and the shop now refuse any link that is not `https://`, and Studio has its own content policy. |
 | Rate limits | Pass, see action 1 | 600 API requests a minute per connection; 10 wrong sign-ins per 15 minutes per connection and 50 per account (raised 27 Dec, so a stranger cannot lock someone out); limits on sign-up, orders, order lookups and bag saves. |
 | CORS only for our own domain | Pass | The server sends no CORS headers, so other sites cannot read answers. A POST from another site, or with no origin, is refused with 403. |
 | Security headers | Pass | Checked on a production build: content policy, HSTS, `X-Frame-Options: SAMEORIGIN`, `nosniff`, `Referrer-Policy: no-referrer`, no `X-Powered-By`. |
@@ -72,8 +72,8 @@ Nothing had to change. The checklist below has the detail.
 
 - **Fixed 27 Dec:** signing out now deletes the session on the server too (a `Session` table), so a stolen cookie stops
   working at once. A password made by the owner signs the customer out everywhere and must be replaced at their next
-  sign-in. Corrected 30 Dec: only the shop's pages enforce that replacement; the server still accepts other requests
-  from that session (see the threat model). Usernames are unique whatever the capitals, in the database itself.
+  sign-in. Since 30 Dec the server enforces it too: until it is replaced, that session can only sign in, save
+  the profile and sign out. Usernames are unique whatever the capitals, in the database itself.
 - Sign-up no longer says outright that an email has an account, but trying many emails could still tell. Only a
   sign-up link sent by email would close this fully; the sign-up limit per connection makes it slow.
 - Rate limits live in the server's memory and reset when it restarts ([Gaps found](review-gaps-found.md)).

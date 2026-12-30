@@ -159,15 +159,17 @@ All entries are assumed: the owner has not ranked them yet.
     Enforced: `server/index.ts` `requireAdmin`; `server/catalog.ts` `catalogRouter` and `server/customers.ts`
     `customersRouter` (`router.use(requireAdmin)`); `server/orders.ts` admin routes.
   - I14 Customer tools list and change only CUSTOMER accounts. A reset makes a random password, stores only its
-    hash, ends all that customer's sessions and sets `mustChangePassword`. Enforced: `server/customers.ts`
-    `customersRouter`, `makePassword`.
+    hash, ends all that customer's sessions and sets `mustChangePassword`. Until the customer picks their own, the
+    server answers only sign-in, profile and sign-out for that session. Enforced: `server/customers.ts`
+    `customersRouter`, `makePassword`; `server/index.ts` (the `/api` check after the sign-in routes).
   - I15 Order status moves only along `allowedFrom` and only while stock is taken. Only a cancelled order whose
     stock is back can be deleted. Enforced: `server/orders.ts` `allowedFrom`, `PATCH` and `DELETE /admin/orders/:id`.
   - I16 Uploads are at most 10 MB, and their first bytes must be JPG, PNG or WebP. Enforced: `server/catalog.ts`
     `isPhoto`, `POST /images`.
   - I17 Product and settings bodies pass zod schemas. Links must start with `https://`, wallet numbers have 10
-    digits. Product saves carry a revision check. Enforced: `server/catalog.ts` `productSchema`, `settingsSchema`,
-    `link`, `ifRevisionId`.
+    digits. Product saves carry a revision check. Social links typed in Studio must be `https://` too, and the shop
+    leaves out any other link. Enforced: `server/catalog.ts` `productSchema`, `settingsSchema`, `link`,
+    `ifRevisionId`; `studio/schemas/siteSettings.ts` `httpsOnly`; `src/sanity/settings.ts` `safeSettings`.
   - I18 The one raw SQL query, the admin order search, uses Prisma's tagged template with `%` and `_` escaped.
     Enforced: `server/orders.ts` `GET /admin/orders`.
 - sinks: `sanityWriteClient` create, patch, delete and asset upload; `prisma.user.updateMany`; `prisma.order.*`.
@@ -241,7 +243,8 @@ All entries are assumed: the owner has not ranked them yet.
 - G2 JSON bodies are at most 64 KB, and each handler checks its body with a zod schema before use. Enforced:
   `server/index.ts` `express.json`; schemas in each router.
 - G3 Shop pages get a content policy that allows scripts only from the shop and framing only by the shop, plus
-  HSTS in production. Enforced: `server/index.ts` `shopHeaders`.
+  HSTS in production. Studio gets its own policy: scripts only from itself, its two inline scripts named by
+  fingerprint, and Sanity's loader. Enforced: `server/index.ts` `shopHeaders`, `studioHeaders`.
 - G4 The whole API allows 600 requests a minute per connection, counted after `TRUST_PROXY_HOPS` proxies.
   Enforced: `server/index.ts` `rateLimit`, `trust proxy`.
 - G5 Database access goes through Prisma with parameters. Enforced: `server/index.ts`, `server/orders.ts`,

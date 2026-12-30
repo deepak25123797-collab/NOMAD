@@ -7,7 +7,7 @@ import { groupBySection } from './lib/sections';
 import { mapSanityProduct, productsQuery } from './sanity/queries';
 import { useFitProfile } from './lib/fitProfile';
 import type { SanityProduct } from './sanity/queries';
-import { siteSettingsQuery } from './sanity/settings';
+import { safeSettings, siteSettingsQuery } from './sanity/settings';
 import type { SanitySiteSettings } from './sanity/settings';
 
 /** Products and website text, straight from Sanity. */
@@ -32,7 +32,7 @@ export const useCatalog = create<CatalogStore>()((set) => ({
         sanityClient.fetch<SanitySiteSettings | null>(siteSettingsQuery),
         sanityClient.fetch<string[] | null>('*[_id == "shopCategories"][0].names')
       ]);
-      set({ products: products.map(mapSanityProduct), settings: settings ?? {}, sectionOrder: sectionOrder ?? undefined, status: 'ready' });
+      set({ products: products.map(mapSanityProduct), settings: safeSettings(settings), sectionOrder: sectionOrder ?? undefined, status: 'ready' });
     } catch {
       set((state) => ({ status: state.products.length ? 'ready' : 'error' }));
     }
@@ -71,13 +71,14 @@ export const useAccount = create<AccountStore>()((set, get) => ({
   signedOut: false,
   unreachable: false,
   setUser: (user) => {
-    if (user) void openListsFor(user.id);
+    // An account still on a password the owner made can open only the account page, so its lists wait.
+    if (user && !user.mustChangePassword) void openListsFor(user.id);
     set({ user, signedOut: false });
   },
   load: async () => {
     try {
       const { user } = await api<{ user: Account }>('GET', '/auth/me');
-      void openListsFor(user.id);
+      if (!user.mustChangePassword) void openListsFor(user.id);
       set({ user, checked: true, unreachable: false });
     } catch (error) {
       // Only a clear "no" signs someone out. A dropped connection leaves them as they were.
