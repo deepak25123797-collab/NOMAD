@@ -27,7 +27,7 @@ Done on 27 December:
 - **Studio's new look:** the shop's colours and font, the plate logo on the
   sign-in screen, and a **Today** page with what needs the owner and every item's stock.
 
-Done on 30 December (not yet committed):
+Done on 30 December (pushed to GitHub the same day):
 
 - **Security basics rechecked:** keys only on the server, Argon2id passwords, roles checked on the server, rate limits,
   and typed text never run as a command. All five pass; the audit's wrong "no raw SQL" line was corrected. The built
